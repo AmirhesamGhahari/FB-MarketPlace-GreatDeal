@@ -39,3 +39,9 @@
   --pagefind-ui-border-radius: 12px;
   --pagefind-ui-font: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
+
+/* The search is limited to the city of the current page automatically, so its filter panel stays hidden. */
+.pagefind-ui__filter-panel,
+.pagefind-ui__filter-block {
+  display: none;
+}

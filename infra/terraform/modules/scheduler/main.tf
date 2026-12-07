@@ -210,6 +210,25 @@ locals {
   }
 }
 
+locals {
+  # One group per category. Categories run in parallel; the cities of ONE category run one after another
+  # (MaxConcurrency 1), so two runs of the same category never write at the same time.
+  category_iterator_fl = {
+    StartAt = "RunCitiesOfCategory"
+    States = {
+      RunCitiesOfCategory = {
+        Type           = "Map"
+        ItemsPath      = "$.group.items"
+        MaxConcurrency = 1
+        Parameters     = { "task.$" = "$$.Map.Item.Value" }
+        Iterator       = local.task_iterator_fl
+        ResultPath     = null
+        End            = true
+      }
+    }
+  }
+}
+
 resource "aws_sfn_state_machine" "dispatcher" {
   name     = "${var.app_name}-dispatcher"
   role_arn = aws_iam_role.sfn.arn
@@ -243,9 +262,9 @@ resource "aws_sfn_state_machine" "dispatcher" {
       RunFBLegacy = {
         Type           = "Map"
         ItemsPath      = "$.tasks.facebook_legacy"
-        MaxConcurrency = 3
-        Parameters     = { "task.$" = "$$.Map.Item.Value" }
-        Iterator       = local.task_iterator_fl
+        MaxConcurrency = 5
+        Parameters     = { "group.$" = "$$.Map.Item.Value" }
+        Iterator       = local.category_iterator_fl
         Next           = "RunTransform"
       }
 
@@ -356,7 +375,8 @@ resource "aws_scheduler_schedule" "dispatcher" {
 
   flexible_time_window { mode = "OFF" }
 
-  schedule_expression          = "cron(0 */4 * * ? *)"
+  # 00:00, 08:00, 16:00 Toronto time (3 runs a day, evenly spaced)
+  schedule_expression          = "cron(0 */8 * * ? *)"
   schedule_expression_timezone = "America/Toronto"
 
   target {

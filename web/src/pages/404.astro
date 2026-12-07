@@ -1,10 +1,10 @@
 ---
 // Shown for any address that does not exist (the web server is set up to serve 404.html for those).
 import Base from "../layouts/Base.astro";
-import { getCatalog } from "../lib/catalog";
+import { getEnabledMarkets } from "../lib/markets";
 import { pageMeta } from "../lib/seo";
 
-const { categories } = await getCatalog();
+const markets = await getEnabledMarkets();
 const meta = pageMeta("not_found");
 ---
 
@@ -14,13 +14,13 @@ const meta = pageMeta("not_found");
     The address you followed does not exist, or the page has moved. Here are some good places to continue:
   </p>
   <ul class="mt-6 space-y-2 text-lg">
-    <li><a href="/">Home</a></li>
-    <li><a href="/categories/">All categories</a></li>
-    <li><a href="/top-deals/">Today's top deals</a></li>
+    <li><a href="/?choose">Choose your city</a></li>
     {
-      categories.map((category) => (
+      markets.map((market) => (
         <li>
-          <a href={`/${category.category_key}/`}>Used {category.category_name} prices</a>
+          <a href={`/${market.market_key}/`}>Used tech prices in {market.display_name}</a>
+          {" · "}
+          <a href={`/${market.market_key}/top-deals/`}>top deals</a>
         </li>
       ))
     }

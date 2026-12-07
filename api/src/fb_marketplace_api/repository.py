@@ -18,9 +18,28 @@ from sqlalchemy.sql.elements import TextClause
 from fb_marketplace_api.errors import ApiError
 from fb_marketplace_api.settings import get_settings
 
+# The cities that data endpoints accept (rows of transform/seeds/markets.csv). An unknown value gives a 422 listing these.
+# Adding a city = add its key here (and in the website), then deploy; the data itself comes from the serving tables.
+Market = Literal["toronto", "vancouver", "calgary"]
+# Used while the website still calls without `market`; Step 7 of plan_three_cities.md makes the parameter required.
+DEFAULT_MARKET: Market = "toronto"
+
+MARKETS_SQL = text(
+    """
+    select m.market_key, m.display_name, m.province, m.center_lat, m.center_lon, m.radius_km,
+           coalesce(array_agg(s.slug order by s.slug) filter (where s.has_enough_data), '{}') as products_with_enough_data,
+           max(m.updated_at) as data_as_of
+    from serving.dim_markets as m
+    left join serving.mart_product_summary as s on s.market_key = m.market_key
+    where m.site_enabled
+    group by m.market_key, m.display_name, m.province, m.center_lat, m.center_lon, m.radius_km
+    order by m.display_name
+    """
+)
+
 PRODUCT_SUMMARY_SQL = text(
     """
-    select slug, display_name, category_key, as_of_date,
+    select slug, market_key, display_name, category_key, as_of_date, has_enough_data,
            listings_30d, avg_price_30d, listings_7d, avg_price_7d,
            deal8_listings_30d, deal8_avg_price_30d, deal8_listings_7d, deal8_avg_price_7d,
            cutoff_price_cheapest_25pct_30d, cutoff_price_cheapest_25pct_7d,
@@ -28,7 +47,7 @@ PRODUCT_SUMMARY_SQL = text(
            deal8_lowest_5_deals_30d, deal8_lowest_5_deals_7d,
            updated_at
     from serving.mart_product_summary
-    where slug = :slug
+    where slug = :slug and market_key = :market
     """
 )
 
@@ -40,7 +59,7 @@ PRODUCT_SERIES_SQL = text(
            lowest_5_avg_1d, lowest_5_deals_1d, cutoff_price_cheapest_25pct_1d,
            updated_at
     from serving.mart_product_daily
-    where slug = :slug
+    where slug = :slug and market_key = :market
     order by stat_date
     """
 )
@@ -63,7 +82,7 @@ LISTINGS_META_SQL = text(
     select
         exists (select 1 from serving.dim_products where slug = :slug) as product_exists,
         (select count(*) from serving.mart_product_listings
-          where slug = :slug and days_ago < :days) as total_items,
+          where slug = :slug and market_key = :market and days_ago < :days) as total_items,
         coalesce(
             (select max(updated_at) from serving.mart_product_listings),
             (select updated_at from serving.dim_products where slug = :slug)
@@ -74,10 +93,10 @@ LISTINGS_META_SQL = text(
 LISTINGS_PAGE_SQL = {
     sort: text(
         f"""
-        select fb_listing_id, listing_url, title, price, condition, storage_gb, color, location_city,
+        select market_key, fb_listing_id, listing_url, title, price, condition, storage_gb, color, location_city,
                listed_at, days_ago, avg_price_30d, avg_price_7d, price_diff_30d, price_diff_7d
         from serving.mart_product_listings
-        where slug = :slug and days_ago < :days
+        where slug = :slug and market_key = :market and days_ago < :days
         order by {order_by}
         limit :limit offset :offset
         """
@@ -88,10 +107,10 @@ LISTINGS_PAGE_SQL = {
 # Whole list of one product: every row of mart_product_listings (the table already holds only the last 30 days).
 LISTINGS_ALL_SQL = text(
     f"""
-    select fb_listing_id, listing_url, title, price, condition, storage_gb, color, location_city,
+    select market_key, fb_listing_id, listing_url, title, price, condition, storage_gb, color, location_city,
            listed_at, days_ago, avg_price_30d, avg_price_7d, price_diff_30d, price_diff_7d
     from serving.mart_product_listings
-    where slug = :slug
+    where slug = :slug and market_key = :market
     order by {LISTING_ORDER_BY["newest"]}
     """
 )
@@ -109,9 +128,10 @@ CATEGORY_PRODUCTS_SQL = text(
     """
     select p.slug, p.display_name, p.category_key, p.category_name,
            s.listings_30d, s.avg_price_30d, s.avg_price_7d, s.cutoff_price_cheapest_25pct_30d,
+           coalesce(s.has_enough_data, false) as has_enough_data,
            p.updated_at as data_as_of
     from serving.dim_products as p
-    left join serving.mart_product_summary as s on s.slug = p.slug
+    left join serving.mart_product_summary as s on s.slug = p.slug and s.market_key = :market
     where p.category_key = :category_key
     order by p.display_name
     """
@@ -128,37 +148,40 @@ DEALS_META_SQL = text(
 
 DEALS_BY_CATEGORY_SQL = text(
     """
-    select slug, display_name, category_key, deal_rank, fb_listing_id, title, price, listing_url,
+    select slug, market_key, display_name, category_key, deal_rank, fb_listing_id, title, price, listing_url,
            location_city, listed_at, condition, avg_price_30d, price_diff_30d, cutoff_price_cheapest_25pct_30d
     from serving.mart_top_deals
-    where category_key = :category_key
+    where category_key = :category_key and market_key = :market
     order by display_name, slug, deal_rank
     """
 )
 
 
 class Repository(Protocol):
-    def get_product_summary(self, slug: str) -> dict[str, Any] | None:
-        """One summary row (including `updated_at`), or None for an unknown slug."""
+    def get_markets(self) -> dict[str, Any] | None:
+        """{"data_as_of", "rows"}: one row per site-enabled city with the slugs that have enough data; None if there are none."""
 
-    def get_product_series(self, slug: str) -> list[dict[str, Any]]:
-        """Daily rows (including `updated_at`), oldest first; an empty list for an unknown slug."""
+    def get_product_summary(self, slug: str, market: str) -> dict[str, Any] | None:
+        """One summary row of the product in that city (including `updated_at`), or None if there is none."""
+
+    def get_product_series(self, slug: str, market: str) -> list[dict[str, Any]]:
+        """Daily rows (including `updated_at`), oldest first; an empty list when the product has no data in that city."""
 
     def get_product_listings(
-        self, slug: str, window_days: int, sort: ListingSort, page: int
+        self, slug: str, market: str, window_days: int, sort: ListingSort, page: int
     ) -> dict[str, Any] | None:
         """None for an unknown slug; otherwise {"data_as_of", "total_items", "page_size", "rows"} (rows may be empty)."""
 
-    def get_product_listings_all(self, slug: str) -> dict[str, Any] | None:
+    def get_product_listings_all(self, slug: str, market: str) -> dict[str, Any] | None:
         """None for an unknown slug; otherwise {"data_as_of", "rows"}: every listing, newest first (rows may be empty)."""
 
     def get_categories(self) -> dict[str, Any] | None:
         """{"data_as_of", "rows"} with one row per catalog category; None if the catalog is empty."""
 
-    def get_category_products(self, category_key: str) -> dict[str, Any] | None:
+    def get_category_products(self, category_key: str, market: str) -> dict[str, Any] | None:
         """None for an unknown category; otherwise {"data_as_of", "category_key", "category_name", "rows"}."""
 
-    def get_top_deals(self, category_key: str) -> dict[str, Any] | None:
+    def get_top_deals(self, category_key: str, market: str) -> dict[str, Any] | None:
         """None if the category is not in the catalog; otherwise {"data_as_of", "rows"}: flat deal rows
         ordered by product, then rank (rows may be empty)."""
 
@@ -214,17 +237,23 @@ class SqlAlchemyRepository:
         except OperationalError as exc:
             raise ApiError(503, "database_unavailable", "Database is unavailable.") from exc
 
-    def get_product_summary(self, slug: str) -> dict[str, Any] | None:
-        rows = self._query(PRODUCT_SUMMARY_SQL, {"slug": slug})
+    def get_markets(self) -> dict[str, Any] | None:
+        rows = self._query(MARKETS_SQL, {})
+        if not rows:
+            return None
+        return {"data_as_of": max(row["data_as_of"] for row in rows), "rows": rows}
+
+    def get_product_summary(self, slug: str, market: str) -> dict[str, Any] | None:
+        rows = self._query(PRODUCT_SUMMARY_SQL, {"slug": slug, "market": market})
         return rows[0] if rows else None
 
-    def get_product_series(self, slug: str) -> list[dict[str, Any]]:
-        return self._query(PRODUCT_SERIES_SQL, {"slug": slug})
+    def get_product_series(self, slug: str, market: str) -> list[dict[str, Any]]:
+        return self._query(PRODUCT_SERIES_SQL, {"slug": slug, "market": market})
 
     def get_product_listings(
-        self, slug: str, window_days: int, sort: ListingSort, page: int
+        self, slug: str, market: str, window_days: int, sort: ListingSort, page: int
     ) -> dict[str, Any] | None:
-        meta = self._query(LISTINGS_META_SQL, {"slug": slug, "days": window_days})[0]
+        meta = self._query(LISTINGS_META_SQL, {"slug": slug, "market": market, "days": window_days})[0]
         if not meta["product_exists"]:
             return None
         total_items = meta["total_items"]
@@ -233,16 +262,16 @@ class SqlAlchemyRepository:
         if offset < total_items:
             rows = self._query(
                 LISTINGS_PAGE_SQL[sort],
-                {"slug": slug, "days": window_days, "limit": PAGE_SIZE, "offset": offset},
+                {"slug": slug, "market": market, "days": window_days, "limit": PAGE_SIZE, "offset": offset},
             )
         return {"data_as_of": meta["data_as_of"], "total_items": total_items, "page_size": PAGE_SIZE, "rows": rows}
 
-    def get_product_listings_all(self, slug: str) -> dict[str, Any] | None:
+    def get_product_listings_all(self, slug: str, market: str) -> dict[str, Any] | None:
         # The meta query is shared with the paged endpoint; its day filter only affects total_items, which is unused here.
-        meta = self._query(LISTINGS_META_SQL, {"slug": slug, "days": WINDOW_DAYS["30d"]})[0]
+        meta = self._query(LISTINGS_META_SQL, {"slug": slug, "market": market, "days": WINDOW_DAYS["30d"]})[0]
         if not meta["product_exists"]:
             return None
-        rows = self._query(LISTINGS_ALL_SQL, {"slug": slug})
+        rows = self._query(LISTINGS_ALL_SQL, {"slug": slug, "market": market})
         return {"data_as_of": meta["data_as_of"], "rows": rows}
 
     def get_categories(self) -> dict[str, Any] | None:
@@ -251,8 +280,8 @@ class SqlAlchemyRepository:
             return None
         return {"data_as_of": rows[0]["data_as_of"], "rows": rows}
 
-    def get_category_products(self, category_key: str) -> dict[str, Any] | None:
-        rows = self._query(CATEGORY_PRODUCTS_SQL, {"category_key": category_key})
+    def get_category_products(self, category_key: str, market: str) -> dict[str, Any] | None:
+        rows = self._query(CATEGORY_PRODUCTS_SQL, {"category_key": category_key, "market": market})
         if not rows:
             return None
         first = rows[0]
@@ -263,13 +292,13 @@ class SqlAlchemyRepository:
             "rows": rows,
         }
 
-    def get_top_deals(self, category_key: str) -> dict[str, Any] | None:
+    def get_top_deals(self, category_key: str, market: str) -> dict[str, Any] | None:
         meta = self._query(DEALS_META_SQL, {"category_key": category_key})[0]
         if not meta["category_exists"]:
             return None
         if meta["data_as_of"] is None:
             raise ApiError(503, "database_unavailable", "No deals data is available.")
-        rows = self._query(DEALS_BY_CATEGORY_SQL, {"category_key": category_key})
+        rows = self._query(DEALS_BY_CATEGORY_SQL, {"category_key": category_key, "market": market})
         return {"data_as_of": meta["data_as_of"], "rows": rows}
 
 

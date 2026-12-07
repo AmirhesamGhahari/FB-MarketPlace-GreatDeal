@@ -4,6 +4,7 @@
 // (api_contract.md 2.2). The tall columns of the carousels are ModelColumn.astro.
 import type { CategoryProductCard } from "../lib/api";
 import { money } from "../lib/format";
+import { marketOf } from "../lib/markets";
 
 interface Props {
   card: CategoryProductCard;
@@ -11,8 +12,9 @@ interface Props {
 }
 
 const { card, categoryKey } = Astro.props;
-const hasData = card.avg_price_30d !== null;
-const href = hasData ? `/${categoryKey}/${card.slug}/` : undefined;
+const market = marketOf(Astro);
+const hasData = card.has_enough_data;
+const href = hasData ? `/${market}/${categoryKey}/${card.slug}/` : undefined;
 // A capitalised variable can be used as a tag name: a link when there is a page to go to, otherwise a plain box.
 const Tag = hasData ? "a" : "div";
 ---

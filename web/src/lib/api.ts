@@ -16,6 +16,17 @@ const API_BASE =
 // `T | null` means the API sends null when there is not enough data; the page must handle it.
 export type Envelope<T> = { data_as_of: string; data: T };
 
+// One city of the site (GET /v1/markets). `products_with_enough_data` = slugs that have a page in this city.
+export type Market = {
+  market_key: string;
+  display_name: string;
+  province: string;
+  center_lat: number;
+  center_lon: number;
+  radius_km: number;
+  products_with_enough_data: string[];
+};
+
 export type Category = {
   category_key: string;
   category_name: string;
@@ -26,6 +37,8 @@ export type Category = {
 export type CategoryProductCard = {
   slug: string;
   display_name: string;
+  // At least 10 listings in the last 30 days in this city: only then the model has a page here.
+  has_enough_data: boolean;
   listings_30d: number | null;
   avg_price_30d: number | null;
   avg_price_7d: number | null;
@@ -35,6 +48,7 @@ export type CategoryProductCard = {
 export type CategoryProducts = {
   category_key: string;
   category_name: string;
+  market_key: string;
   products: CategoryProductCard[];
 };
 
@@ -64,9 +78,11 @@ export type LowestDeal = { listing_id: string; url: string | null; price: number
 
 export type ProductSummary = {
   slug: string;
+  market_key: string;
   display_name: string;
   category_key: string;
   as_of_date: string;
+  has_enough_data: boolean;
   listings_30d: number | null;
   avg_price_30d: number | null;
   listings_7d: number | null;
@@ -111,6 +127,7 @@ export type ProductSeries = { slug: string; series: SeriesPoint[] };
 
 // One row of the listings table (GET /v1/products/{slug}/listings/all). Free-text fields can be null.
 export type ListingRow = {
+  market_key: string;
   fb_listing_id: string;
   listing_url: string | null;
   title: string | null;
@@ -181,18 +198,22 @@ async function get<T>(path: string): Promise<Envelope<T>> {
   }
 }
 
+// Every number belongs to one city: all calls except the catalog and the list of cities take the market key (toronto, ...).
+export const getMarkets = () => get<Market[]>("/markets");
 export const getCategories = () => get<Category[]>("/categories");
-export const getCategoryProducts = (categoryKey: string) => get<CategoryProducts>(`/categories/${categoryKey}/products`);
-export const getProduct = (slug: string) => get<ProductSummary>(`/products/${slug}`);
-export const getTopDeals = (categoryKey: string) => get<ProductDeals[]>(`/deals/${categoryKey}/top`);
-export const getSeries = (slug: string) => get<ProductSeries>(`/products/${slug}/series`);
-export const getListingsAll = (slug: string) => get<ListingRow[]>(`/products/${slug}/listings/all`);
+export const getCategoryProducts = (market: string, categoryKey: string) =>
+  get<CategoryProducts>(`/categories/${categoryKey}/products?market=${market}`);
+export const getProduct = (market: string, slug: string) => get<ProductSummary>(`/products/${slug}?market=${market}`);
+export const getTopDeals = (market: string, categoryKey: string) => get<ProductDeals[]>(`/deals/${categoryKey}/top?market=${market}`);
+export const getSeries = (market: string, slug: string) => get<ProductSeries>(`/products/${slug}/series?market=${market}`);
+export const getListingsAll = (market: string, slug: string) =>
+  get<ListingRow[]>(`/products/${slug}/listings/all?market=${market}`);
 
-// Browser only: the listings of a model from the static file written at build time (/data/listings/{category}/{slug}.json, with
+// Browser only: the listings of a model from the static file written at build time (/data/listings/{market}/{category}/{slug}.json, with
 // the category in its URL form). Resolves to null when there is no such file, so the caller can fall back to getListingsAll.
-export async function getListingsFile(categoryKey: string, slug: string): Promise<Envelope<ListingRow[]> | null> {
+export async function getListingsFile(market: string, categoryKey: string, slug: string): Promise<Envelope<ListingRow[]> | null> {
   try {
-    const res = await fetch(`/data/listings/${categoryKey}/${slug}.json`);
+    const res = await fetch(`/data/listings/${market}/${categoryKey}/${slug}.json`);
     if (!res.ok) return null;
     const body = (await res.json()) as Envelope<ListingRow[]>;
     return Array.isArray(body?.data) ? body : null;

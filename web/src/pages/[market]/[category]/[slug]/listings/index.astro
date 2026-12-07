@@ -1,34 +1,37 @@
 ---
-// A product's all-listings page: /{category}/{slug}/listings/. Not for Google (noindex, follow; also left out of the
+// A product's all-listings page: /{market}/{category}/{slug}/listings/. Not for Google (noindex, follow; also left out of the
 // sitemap): a long table of Facebook listing titles that changes daily. The table loads in the browser.
-import Breadcrumb from "../../../../components/Breadcrumb.astro";
-import LastUpdated from "../../../../components/LastUpdated.astro";
-import ListingsTable from "../../../../components/listings/ListingsTable";
-import ProductTabs from "../../../../components/ProductTabs.astro";
-import StatPanel from "../../../../components/StatPanel.astro";
-import Base from "../../../../layouts/Base.astro";
-import { getCatalog, getProductPaths, getProductSummary } from "../../../../lib/catalog";
-import { count, moneyShort } from "../../../../lib/format";
-import { modelValues, pageMeta } from "../../../../lib/seo";
-import { formatPct, percentDiff, quarterOf } from "../../../../lib/text";
+import Breadcrumb from "../../../../../components/Breadcrumb.astro";
+import LastUpdated from "../../../../../components/LastUpdated.astro";
+import ListingsTable from "../../../../../components/listings/ListingsTable";
+import ProductTabs from "../../../../../components/ProductTabs.astro";
+import StatPanel from "../../../../../components/StatPanel.astro";
+import Base from "../../../../../layouts/Base.astro";
+import { getMarket } from "../../../../../../lib/markets";
+import { getCatalog, getProductPaths, getProductSummary } from "../../../../../lib/catalog";
+import { count, moneyShort } from "../../../../../lib/format";
+import { modelValues, pageMeta } from "../../../../../lib/seo";
+import { formatPct, percentDiff, quarterOf } from "../../../../../lib/text";
 
 export async function getStaticPaths() {
   return getProductPaths();
 }
 
-const { category: categoryKey, slug } = Astro.params;
-const category = (await getCatalog()).categories.find((c) => c.category_key === categoryKey)!;
-const { data: product, data_as_of } = await getProductSummary(slug!);
+const { market, category: categoryKey, slug } = Astro.params as { market: string; category: string; slug: string };
+const place = (await getMarket(market)).display_name;
+const base = `/${market}`;
+const category = (await getCatalog(market)).categories.find((c) => c.category_key === categoryKey)!;
+const { data: product, data_as_of } = await getProductSummary(market, slug);
 const name = product.display_name;
-const pagePath = `/${categoryKey}/${slug}/`;
-const meta = pageMeta("model_listings", modelValues(product));
+const pagePath = `${base}/${categoryKey}/${slug}/`;
+const meta = pageMeta("model_listings", modelValues(product, { place }));
 ---
 
 <Base title={meta.title} description={meta.description} noindex>
   <Breadcrumb
     items={[
-      { label: "Home", href: "/" },
-      { label: category.category_name, href: `/${categoryKey}/` },
+      { label: place, href: `${base}/` },
+      { label: category.category_name, href: `${base}/${categoryKey}/` },
       { label: name, href: pagePath },
       { label: "All listings" },
     ]}
@@ -38,7 +41,7 @@ const meta = pageMeta("model_listings", modelValues(product));
     Asking prices on Facebook Marketplace, all configurations · <LastUpdated iso={data_as_of} />
   </p>
   <div class="mt-6">
-    <ProductTabs categoryKey={categoryKey!} slug={slug!} current="listings" />
+    <ProductTabs categoryKey={categoryKey} slug={slug!} current="listings" />
   </div>
 
   <p class="mt-6 max-w-3xl text-slate-600">
@@ -84,7 +87,7 @@ const meta = pageMeta("model_listings", modelValues(product));
   </section>
 
   <section class="mt-8" aria-label="Listings">
-    <ListingsTable client:load slug={slug!} categoryKey={categoryKey!} />
+    <ListingsTable client:load market={market} slug={slug} categoryKey={categoryKey} />
     <noscript>
       <p class="rounded-xl border border-slate-200 p-5 text-slate-600">This table needs JavaScript to load the listings.</p>
     </noscript>

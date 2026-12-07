@@ -1,5 +1,5 @@
 // The all-listings table. It loads the product's listings in the browser, from the static file written at build time
-// (/data/listings/{category}/{slug}.json) and, if there is none, from the live API, then filters, sorts and pages them itself, so clicking
+// (/data/listings/{market}/{category}/{slug}.json) and, if there is none, from the live API, then filters, sorts and pages them itself, so clicking
 // never makes another request.
 import { useEffect, useState } from "react";
 import { getListingsAll, getListingsFile, type ListingRow } from "../../lib/api";
@@ -51,6 +51,7 @@ function pageList(current: number, last: number): (number | "gap")[] {
 }
 
 type Props = {
+  market: string; // the city (toronto), the first folder of the static listings file
   slug: string;
   categoryKey: string; // the category in its URL form (apple-watch), the folder of the static listings file
   defaultSort?: SortKey; // "price_asc" turns the table into a list of the cheapest listings (the deals explorer)
@@ -58,7 +59,7 @@ type Props = {
   defaultPageSize?: number;
 };
 
-export default function ListingsTable({ slug, categoryKey, defaultSort = "newest", defaultDays = 15, defaultPageSize = 25 }: Props) {
+export default function ListingsTable({ market, slug, categoryKey, defaultSort = "newest", defaultDays = 15, defaultPageSize = 25 }: Props) {
   const [rows, setRows] = useState<ListingRow[] | null>(null);
   const [asOf, setAsOf] = useState<string | null>(null); // when the listings were built
   const [viaApi, setViaApi] = useState(false); // true while the slower live API is used
@@ -79,19 +80,19 @@ export default function ListingsTable({ slug, categoryKey, defaultSort = "newest
       setRows(res.data);
       setAsOf(res.data_as_of);
     };
-    getListingsFile(categoryKey, slug)
+    getListingsFile(market, categoryKey, slug)
       .then((file) => {
         if (file || cancelled) return file && show(file);
         // No static file for this model: ask the live API instead.
         setViaApi(true);
-        return getListingsAll(slug).then(show);
+        return getListingsAll(market, slug).then(show);
       })
       // "API 404" means the live API does not know the all-listings address (it has not been updated yet).
       .catch((error) => !cancelled && setFailed(String(error).includes("API 404") ? "missing" : "error"));
     return () => {
       cancelled = true;
     };
-  }, [categoryKey, slug, attempt]);
+  }, [market, categoryKey, slug, attempt]);
 
   if (failed) {
     return (

@@ -2,15 +2,27 @@
 // Three link columns, the not-affiliated notice and the data-freshness line. Links to pages that are not built yet
 // (About, Contact, ...) show the 404 page until step F9.
 import { getPricesUpdatedAt } from "../lib/catalog";
+import { getEnabledMarkets, marketOf } from "../lib/markets";
 import { formatDateTime } from "../lib/format";
 import { BRAND_OWNERS, NAV_SECTIONS, SITE_NAME, SITE_TAGLINE } from "../lib/site";
 
-const pricesUpdatedAt = await getPricesUpdatedAt();
+const market = marketOf(Astro);
+// The data freshness line is per city; pages outside a city (About, ...) show the oldest update over all cities.
+const stamps = await Promise.all(
+  (market ? [market] : (await getEnabledMarkets()).map((entry) => entry.market_key)).map((key) => getPricesUpdatedAt(key)),
+);
+const pricesUpdatedAt = stamps.reduce((oldest, stamp) => (new Date(stamp) < new Date(oldest) ? stamp : oldest));
+const prefix = market ? `/${market}` : "";
 
 const notice = `Prices are asking prices from Facebook Marketplace listings, not sold prices, and availability is not verified. ${SITE_NAME} is not affiliated with ${BRAND_OWNERS}.`;
 
 const groups = [
-  { title: "Explore", links: NAV_SECTIONS.map((section) => ({ label: section.label, href: section.base })) },
+  {
+    title: "Explore",
+    links: market
+      ? NAV_SECTIONS.map((section) => ({ label: section.label, href: `${prefix}${section.base}` }))
+      : [{ label: "Choose your city", href: "/" }],
+  },
   {
     title: "Company",
     links: [

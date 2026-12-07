@@ -1,0 +1,9 @@
+---
+// An invisible marker inside a page's search body: it tells the search (Pagefind) which city the page belongs to, so the search
+// panel on a city page finds only that city's pages. Put it inside the element that carries data-pagefind-body.
+import { marketOf } from "../lib/markets";
+
+const market = marketOf(Astro);
+---
+
+{market && <span hidden data-pagefind-filter="city[data-city]" data-city={market}></span>}

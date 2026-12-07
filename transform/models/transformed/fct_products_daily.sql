@@ -1,10 +1,12 @@
 -- depends_on: {{ ref('dim_classified_listings') }}
+-- Grain: one row per (product_model, market_key, stat_date). Every number below is computed inside ONE city.
 -- not materialized: let every lookup below use the index on benchmark_listings (product_model, listed_date)
 with listings as not materialized (
     select
         fb_listing_id,
         listing_url,
         product_model,
+        market_key,
         listed_date,
         price,
         deal_score,
@@ -15,11 +17,12 @@ with listings as not materialized (
 dates as (
     select
         p.product_model,
+        p.market_key,
         gs::date as stat_date
     from (
-        select product_model, min(listed_date) as first_date
+        select product_model, market_key, min(listed_date) as first_date
         from listings
-        group by product_model
+        group by product_model, market_key
     ) as p
     cross join lateral generate_series(
         p.first_date::timestamp,
@@ -30,6 +33,7 @@ dates as (
 daily as (
     select
         d.product_model,
+        d.market_key,
         d.stat_date,
         count(l.price) as n,
         coalesce(sum(l.price), 0) as sum_price,
@@ -41,14 +45,15 @@ daily as (
         coalesce(sum(l.estimated_market_value), 0) as sum_mv
     from dates as d
     left join listings as l
-        on l.product_model = d.product_model and l.listed_date = d.stat_date
-    group by d.product_model, d.stat_date
+        on l.product_model = d.product_model and l.market_key = d.market_key and l.listed_date = d.stat_date
+    group by d.product_model, d.market_key, d.stat_date
 ),
 
--- rolling windows include stat_date; daily has one row per product per day, so N rows = N days
+-- rolling windows include stat_date; daily has one row per product and city per day, so N rows = N days
 windowed as (
     select
         product_model,
+        market_key,
         stat_date,
         sum(n) over w_cum as listings_cumulative,
         round(sum(sum_price) over w_cum / nullif(sum(n) over w_cum, 0), 2) as avg_price_cumulative,
@@ -81,11 +86,11 @@ windowed as (
         round(sum(sum_mv) over w30 / nullif(sum(n_mv) over w30, 0), 2) as avg_market_value_30d
     from daily
     window
-        w_cum as (partition by product_model order by stat_date rows between unbounded preceding and current row),
-        w30 as (partition by product_model order by stat_date rows between 29 preceding and current row),
-        w7 as (partition by product_model order by stat_date rows between 6 preceding and current row),
-        w3 as (partition by product_model order by stat_date rows between 2 preceding and current row),
-        w1 as (partition by product_model order by stat_date rows between current row and current row)
+        w_cum as (partition by product_model, market_key order by stat_date rows between unbounded preceding and current row),
+        w30 as (partition by product_model, market_key order by stat_date rows between 29 preceding and current row),
+        w7 as (partition by product_model, market_key order by stat_date rows between 6 preceding and current row),
+        w3 as (partition by product_model, market_key order by stat_date rows between 2 preceding and current row),
+        w1 as (partition by product_model, market_key order by stat_date rows between current row and current row)
 ){% if is_incremental() %},
 rebuild_from as (
     select
@@ -137,7 +142,7 @@ left join lateral (
             from (
                 select l2.fb_listing_id, l2.listing_url, l2.price
                 from listings as l2
-                where l2.product_model = t.product_model and l2.listed_date between t.stat_date - 29 and t.stat_date
+                where l2.product_model = t.product_model and l2.market_key = t.market_key and l2.listed_date between t.stat_date - 29 and t.stat_date
                 order by l2.price, l2.fb_listing_id
                 limit 5
             ) as x
@@ -150,14 +155,14 @@ left join lateral (
             from (
                 select l2.fb_listing_id, l2.listing_url, l2.price
                 from listings as l2
-                where l2.product_model = t.product_model and l2.listed_date between t.stat_date - 29 and t.stat_date
+                where l2.product_model = t.product_model and l2.market_key = t.market_key and l2.listed_date between t.stat_date - 29 and t.stat_date
                     and l2.deal_score >= 8
                 order by l2.price, l2.fb_listing_id
                 limit 5
             ) as x
         ) as deal8_lowest_5_deals_30d
     from listings as l
-    where l.product_model = t.product_model and l.listed_date between t.stat_date - 29 and t.stat_date
+    where l.product_model = t.product_model and l.market_key = t.market_key and l.listed_date between t.stat_date - 29 and t.stat_date
 ) as s30 on true
 -- 7d window: 25th percentile price (only with at least 10 listings in the group) and the 5 cheapest listings,
 -- for all listings and for deal_score >= 8
@@ -177,7 +182,7 @@ left join lateral (
             from (
                 select l2.fb_listing_id, l2.listing_url, l2.price
                 from listings as l2
-                where l2.product_model = t.product_model and l2.listed_date between t.stat_date - 6 and t.stat_date
+                where l2.product_model = t.product_model and l2.market_key = t.market_key and l2.listed_date between t.stat_date - 6 and t.stat_date
                 order by l2.price, l2.fb_listing_id
                 limit 5
             ) as x
@@ -190,14 +195,14 @@ left join lateral (
             from (
                 select l2.fb_listing_id, l2.listing_url, l2.price
                 from listings as l2
-                where l2.product_model = t.product_model and l2.listed_date between t.stat_date - 6 and t.stat_date
+                where l2.product_model = t.product_model and l2.market_key = t.market_key and l2.listed_date between t.stat_date - 6 and t.stat_date
                     and l2.deal_score >= 8
                 order by l2.price, l2.fb_listing_id
                 limit 5
             ) as x
         ) as deal8_lowest_5_deals_7d
     from listings as l
-    where l.product_model = t.product_model and l.listed_date between t.stat_date - 6 and t.stat_date
+    where l.product_model = t.product_model and l.market_key = t.market_key and l.listed_date between t.stat_date - 6 and t.stat_date
 ) as s7 on true
 -- 3d window: 25th percentile price (only with at least 10 listings in the group) and the 5 cheapest listings,
 -- for all listings and for deal_score >= 8
@@ -217,7 +222,7 @@ left join lateral (
             from (
                 select l2.fb_listing_id, l2.listing_url, l2.price
                 from listings as l2
-                where l2.product_model = t.product_model and l2.listed_date between t.stat_date - 2 and t.stat_date
+                where l2.product_model = t.product_model and l2.market_key = t.market_key and l2.listed_date between t.stat_date - 2 and t.stat_date
                 order by l2.price, l2.fb_listing_id
                 limit 5
             ) as x
@@ -230,14 +235,14 @@ left join lateral (
             from (
                 select l2.fb_listing_id, l2.listing_url, l2.price
                 from listings as l2
-                where l2.product_model = t.product_model and l2.listed_date between t.stat_date - 2 and t.stat_date
+                where l2.product_model = t.product_model and l2.market_key = t.market_key and l2.listed_date between t.stat_date - 2 and t.stat_date
                     and l2.deal_score >= 8
                 order by l2.price, l2.fb_listing_id
                 limit 5
             ) as x
         ) as deal8_lowest_5_deals_3d
     from listings as l
-    where l.product_model = t.product_model and l.listed_date between t.stat_date - 2 and t.stat_date
+    where l.product_model = t.product_model and l.market_key = t.market_key and l.listed_date between t.stat_date - 2 and t.stat_date
 ) as s3 on true
 -- 1d window: 25th percentile price (only with at least 10 listings in the group) and the 5 cheapest listings,
 -- for all listings and for deal_score >= 8
@@ -257,7 +262,7 @@ left join lateral (
             from (
                 select l2.fb_listing_id, l2.listing_url, l2.price
                 from listings as l2
-                where l2.product_model = t.product_model and l2.listed_date = t.stat_date
+                where l2.product_model = t.product_model and l2.market_key = t.market_key and l2.listed_date = t.stat_date
                 order by l2.price, l2.fb_listing_id
                 limit 5
             ) as x
@@ -270,14 +275,14 @@ left join lateral (
             from (
                 select l2.fb_listing_id, l2.listing_url, l2.price
                 from listings as l2
-                where l2.product_model = t.product_model and l2.listed_date = t.stat_date
+                where l2.product_model = t.product_model and l2.market_key = t.market_key and l2.listed_date = t.stat_date
                     and l2.deal_score >= 8
                 order by l2.price, l2.fb_listing_id
                 limit 5
             ) as x
         ) as deal8_lowest_5_deals_1d
     from listings as l
-    where l.product_model = t.product_model and l.listed_date = t.stat_date
+    where l.product_model = t.product_model and l.market_key = t.market_key and l.listed_date = t.stat_date
 ) as s1 on true
 {% if is_incremental() %}
 where t.stat_date >= (select start_date from rebuild_from)
@@ -286,10 +291,10 @@ where t.stat_date >= (select start_date from rebuild_from)
 {{
     config(
         materialized='incremental',
-        unique_key=['product_model', 'stat_date'],
+        unique_key=['product_model', 'market_key', 'stat_date'],
         incremental_strategy='delete+insert',
         indexes=[
-            {'columns': ['product_model', 'stat_date'], 'unique': True},
+            {'columns': ['product_model', 'market_key', 'stat_date'], 'unique': True},
             {'columns': ['stat_date']},
         ]
     )

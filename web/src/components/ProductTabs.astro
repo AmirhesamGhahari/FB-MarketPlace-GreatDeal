@@ -1,6 +1,7 @@
 ---
 // The tab bar of a product: Overview, Market insights, Top deals, All listings. The current tab is underlined and marked
 // with aria-current (screen readers announce it). On narrow screens the bar scrolls sideways instead of wrapping.
+import { marketOf } from "../lib/markets";
 import { PRODUCT_TABS, type ProductTabKey } from "../lib/site";
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 const { categoryKey, slug, current } = Astro.props;
+const market = marketOf(Astro);
 ---
 
 <nav aria-label="Product sections" class="border-b border-slate-200">
@@ -18,7 +20,7 @@ const { categoryKey, slug, current } = Astro.props;
       PRODUCT_TABS.map((tab) => (
         <li class="shrink-0">
           <a
-            href={`/${categoryKey}/${slug}/${tab.path}`}
+            href={`/${market}/${categoryKey}/${slug}/${tab.path}`}
             aria-current={tab.key === current ? "page" : undefined}
             class={`block border-b-2 py-3 text-sm font-medium no-underline hover:no-underline ${
               tab.key === current

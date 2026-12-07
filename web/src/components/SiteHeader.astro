@@ -3,19 +3,27 @@
 // a slide-in drawer (the small script at the bottom toggles it). Both read the same catalog, so a new product shows up in
 // the menus after the next build.
 import { getCatalog, hasData } from "../lib/catalog";
+import { getEnabledMarkets, marketOf } from "../lib/markets";
 import { HUBS, NAV_LINKS, NAV_SECTIONS, PRODUCT_TABS, SITE_NAME, type HubKey } from "../lib/site";
 
-const { categories } = await getCatalog();
+// The city of this page (undefined on pages that belong to no city: the city picker, About, Privacy, ...). Without a city the
+// menus have nothing to list, so the bar shows a "Choose your city" link instead.
+const market = marketOf(Astro);
+const markets = await getEnabledMarkets();
+const currentMarket = markets.find((entry) => entry.market_key === market);
+const prefix = market ? `/${market}` : "";
+const { categories } = market ? await getCatalog(market) : { categories: [] };
 // A product without data has no page yet, so it stays out of the menus.
 const menus = categories.map((category) => ({ ...category, products: category.products.filter(hasData) }));
 
 // All four menus have the same shape: category, then its models. A model leads to its overview (Products) or to its page of
 // that section (Market Insights, Top Deals, All Listings); a category leads to the category page or the section's category hub.
 const sections = NAV_SECTIONS.map((section, index) => {
-  if (index === 0) return { ...section, modelPath: "", categoryHref: (key: string) => `/${key}/` };
+  const base = `${prefix}${section.base}`;
+  if (index === 0) return { ...section, base, modelPath: "", categoryHref: (key: string) => `${prefix}/${key}/` };
   const hub = section.base.replaceAll("/", "") as HubKey;
   const modelPath = PRODUCT_TABS.find((tab) => tab.key === HUBS[hub].tab)!.path;
-  return { ...section, modelPath, categoryHref: (key: string) => `${section.base}${key}/` };
+  return { ...section, base, modelPath, categoryHref: (key: string) => `${base}${key}/` };
 });
 
 const topLink =
@@ -36,9 +44,9 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
   Skip to content
 </a>
 
-<header class="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
+<header class="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur" data-market={market}>
   <div class="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
-    <a href="/" class="text-lg font-semibold tracking-tight text-slate-900 no-underline hover:no-underline">
+    <a href={market ? `/${market}/` : "/"} class="text-lg font-semibold tracking-tight text-slate-900 no-underline hover:no-underline">
       {SITE_NAME}
     </a>
 
@@ -47,7 +55,7 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
       <!-- Every section is a two-pane menu. Each category <li> is its own hover group; its model list is an absolutely positioned
            pane over the right half of the panel, so moving the mouse from the category into the pane keeps it open. -->
       {
-        sections.map((section, index) => (
+        market && sections.map((section, index) => (
           <div class="group relative">
             <a href={section.base} class={topLink}>
               {section.label} <span aria-hidden="true">▾</span>
@@ -68,7 +76,7 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
                         <ul class="mt-2 sm:columns-2 sm:gap-x-4">
                           {category.products.map((product) => (
                             <li class="break-inside-avoid">
-                              <a href={`/${category.category_key}/${product.slug}/${section.modelPath}`} class={flyoutLink}>
+                              <a href={`${prefix}/${category.category_key}/${product.slug}/${section.modelPath}`} class={flyoutLink}>
                                 {product.display_name}
                               </a>
                             </li>
@@ -91,6 +99,24 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
       }
 
       {NAV_LINKS.map((link) => <a href={link.href} class={topLink}>{link.label}</a>)}
+
+      <!-- City selector: the city of this page, and the other cities on hover or keyboard focus. -->
+      <div class="group relative">
+        <a href="/?choose" class={topLink + " border border-slate-200"}>
+          <span aria-hidden="true">📍</span> {currentMarket ? currentMarket.display_name : "Choose your city"} <span aria-hidden="true">▾</span>
+        </a>
+        <ul class={panel + " right-0 min-w-44 rounded-xl border border-slate-200 bg-white py-2 shadow-lg"}>
+          {markets.map((entry) => (
+            <li>
+              <a href={`/${entry.market_key}/`} class={menuLink} aria-current={entry.market_key === market ? "true" : undefined}>
+                {entry.display_name}
+                {entry.market_key === market && <span class="text-slate-400"> (current)</span>}
+              </a>
+            </li>
+          ))}
+          <li><a href="/?choose" class={menuLink + " font-medium"}>All cities →</a></li>
+        </ul>
+      </div>
     </nav>
 
     <button
@@ -144,7 +170,7 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
 
     <nav aria-label="Mobile" class="p-2">
       {
-        sections.map((section) => (
+        market && sections.map((section) => (
           <details class="border-b border-slate-100">
             <summary class={drawerRow}>
               {section.label} <span aria-hidden="true">▾</span>
@@ -158,7 +184,7 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
                   <ul class="pb-2 pl-3">
                     {category.products.map((product) => (
                       <li>
-                        <a href={`/${category.category_key}/${product.slug}/${section.modelPath}`} class={menuLink}>
+                        <a href={`${prefix}/${category.category_key}/${product.slug}/${section.modelPath}`} class={menuLink}>
                           {product.display_name}
                         </a>
                       </li>
@@ -184,6 +210,16 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
           </a>
         ))
       }
+
+      <details class="border-b border-slate-100">
+        <summary class={drawerRow}>
+          <span><span aria-hidden="true">📍</span> {currentMarket ? currentMarket.display_name : "Choose your city"}</span> <span aria-hidden="true">▾</span>
+        </summary>
+        <div class="pb-2 pl-3">
+          {markets.map((entry) => <a href={`/${entry.market_key}/`} class={menuLink}>{entry.display_name}</a>)}
+          <a href="/?choose" class={menuLink + " font-medium"}>All cities →</a>
+        </div>
+      </details>
     </nav>
   </div>
 </div>
@@ -236,6 +272,7 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
 <script>
   // The search panel. Opens from the header button or the "/" key; loads Pagefind (the search tool) on first use.
   const dialog = document.getElementById("search-dialog") as HTMLDialogElement;
+  const searchMarket = document.querySelector("header[data-market]")?.getAttribute("data-market");
   let pagefindReady: Promise<void> | undefined;
 
   function loadPagefind(): Promise<void> {
@@ -249,13 +286,15 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
       script.src = "/pagefind/pagefind-ui.js";
       script.onload = () => {
         // PagefindUI comes from the script above and is not known to TypeScript.
-        new (window as any).PagefindUI({
+        const ui = new (window as any).PagefindUI({
           element: "#search-box",
           showImages: false,
           showSubResults: false,
           excerptLength: 12,
           translations: { placeholder: "Search, for example iphone 16" },
         });
+        // On a city page only that city's pages are found (every indexed page carries a "city" filter, see PagefindCity.astro).
+        if (searchMarket) ui.triggerFilters({ city: searchMarket });
         resolve();
       };
       script.onerror = () => reject(new Error("The search index is not available"));
@@ -290,4 +329,16 @@ const drawerRow = "flex cursor-pointer list-none items-center justify-between px
       openSearch();
     }
   });
+</script>
+
+<script>
+  // Remembers the city of the last city page visited, so the picker at "/" can send a returning visitor straight to it.
+  const city = document.querySelector("header[data-market]")?.getAttribute("data-market");
+  if (city) {
+    try {
+      localStorage.setItem("market", city);
+    } catch {
+      // storage can be blocked (private mode); the site works without it
+    }
+  }
 </script>

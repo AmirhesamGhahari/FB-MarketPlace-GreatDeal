@@ -17,6 +17,18 @@ class Envelope(BaseModel, Generic[T]):
     data: T
 
 
+class MarketInfo(BaseModel):
+    """GET /v1/markets: one city of the site."""
+
+    market_key: str
+    display_name: str
+    province: str
+    center_lat: float
+    center_lon: float
+    radius_km: int
+    products_with_enough_data: list[str]  # slugs whose page the website builds for this city
+
+
 class LowestDeal(BaseModel):
     listing_id: str
     url: str
@@ -27,9 +39,11 @@ class ProductSummary(BaseModel):
     """GET /v1/products/{slug}: flat, all mart_product_summary columns except updated_at."""
 
     slug: str
+    market_key: str
     display_name: str
     category_key: str
     as_of_date: date
+    has_enough_data: bool  # at least 10 listings in the last 30 days in this city
     listings_30d: int | None
     avg_price_30d: float | None
     listings_7d: int | None
@@ -70,12 +84,14 @@ class ProductSeries(BaseModel):
     """GET /v1/products/{slug}/series: up to 60 days, oldest first."""
 
     slug: str
+    market_key: str
     series: list[SeriesPoint]
 
 
 class ListingRow(BaseModel):
     """One listing of a product page (a row of mart_product_listings, without slug and updated_at)."""
 
+    market_key: str  # the city the listing belongs to (same for every row of one response)
     fb_listing_id: str
     listing_url: str | None
     title: str | None
@@ -119,6 +135,7 @@ class CategoryProductCard(BaseModel):
 
     slug: str
     display_name: str
+    has_enough_data: bool
     listings_30d: int | None
     avg_price_30d: float | None
     avg_price_7d: float | None
@@ -130,6 +147,7 @@ class CategoryProducts(BaseModel):
 
     category_key: str
     category_name: str
+    market_key: str
     products: list[CategoryProductCard]
 
 
@@ -153,6 +171,7 @@ class ProductDeals(BaseModel):
     """The top deals of one product."""
 
     slug: str
+    market_key: str
     display_name: str
     category_key: str
     deals: list[DealRow]

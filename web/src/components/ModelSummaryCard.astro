@@ -4,6 +4,7 @@
 import type { CategoryProductCard } from "../lib/api";
 import { count, moneyShort } from "../lib/format";
 import { getProductSeries } from "../lib/catalog";
+import { marketOf } from "../lib/markets";
 import { formatPct, trend30 } from "../lib/text";
 import Sparkline from "./Sparkline.astro";
 
@@ -13,13 +14,14 @@ interface Props {
 }
 
 const { card, categoryKey } = Astro.props;
-const { series } = (await getProductSeries(card.slug)).data;
+const market = marketOf(Astro)!;
+const { series } = (await getProductSeries(market, card.slug)).data;
 const trend = trend30(series);
 const rounded = trend ? Math.round(trend.pct) : 0;
 ---
 
 <a
-  href={`/${categoryKey}/${card.slug}/`}
+  href={`/${market}/${categoryKey}/${card.slug}/`}
   class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 no-underline shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg hover:no-underline"
 >
   <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 to-sky-400" aria-hidden="true"></div>

@@ -1,38 +1,41 @@
 ---
-// A product's top-deals page: /{category}/{slug}/top-deals/. The full ranked list, baked into the page at build time.
-import Breadcrumb from "../../../../components/Breadcrumb.astro";
-import DealRow from "../../../../components/DealRow.astro";
-import LastUpdated from "../../../../components/LastUpdated.astro";
-import PagedList from "../../../../components/PagedList.astro";
-import ProductTabs from "../../../../components/ProductTabs.astro";
-import ListingsTable from "../../../../components/listings/ListingsTable";
-import SectionHeading from "../../../../components/SectionHeading.astro";
-import Base from "../../../../layouts/Base.astro";
-import { getCatalog, getCategoryDeals, getProductPaths, getProductSummary } from "../../../../lib/catalog";
-import { modelValues, pageMeta } from "../../../../lib/seo";
-import { dealsSentences } from "../../../../lib/text";
+// A product's top-deals page: /{market}/{category}/{slug}/top-deals/. The full ranked list, baked into the page at build time.
+import Breadcrumb from "../../../../../components/Breadcrumb.astro";
+import DealRow from "../../../../../components/DealRow.astro";
+import LastUpdated from "../../../../../components/LastUpdated.astro";
+import PagedList from "../../../../../components/PagedList.astro";
+import ProductTabs from "../../../../../components/ProductTabs.astro";
+import ListingsTable from "../../../../../components/listings/ListingsTable";
+import SectionHeading from "../../../../../components/SectionHeading.astro";
+import Base from "../../../../../layouts/Base.astro";
+import { getMarket } from "../../../../../../lib/markets";
+import { getCatalog, getCategoryDeals, getProductPaths, getProductSummary } from "../../../../../lib/catalog";
+import { modelValues, pageMeta } from "../../../../../lib/seo";
+import { dealsSentences } from "../../../../../lib/text";
 
 export async function getStaticPaths() {
   return getProductPaths();
 }
 
-const { category: categoryKey, slug } = Astro.params;
-const category = (await getCatalog()).categories.find((c) => c.category_key === categoryKey)!;
+const { market, category: categoryKey, slug } = Astro.params as { market: string; category: string; slug: string };
+const place = (await getMarket(market)).display_name;
+const base = `/${market}`;
+const category = (await getCatalog(market)).categories.find((c) => c.category_key === categoryKey)!;
 const name = category.products.find((p) => p.slug === slug)!.display_name;
-const { data: dealGroups, data_as_of } = await getCategoryDeals(categoryKey!);
+const { data: dealGroups, data_as_of } = await getCategoryDeals(market, categoryKey);
 const deals = dealGroups.find((group) => group.slug === slug)?.deals ?? [];
 
 const sentences = dealsSentences(deals);
-const pagePath = `/${categoryKey}/${slug}/`;
-const { data: product } = await getProductSummary(slug!);
-const meta = pageMeta("model_top_deals", modelValues(product, { deals }));
+const pagePath = `${base}/${categoryKey}/${slug}/`;
+const { data: product } = await getProductSummary(market, slug);
+const meta = pageMeta("model_top_deals", modelValues(product, { place, deals }));
 ---
 
 <Base title={meta.title} description={meta.description}>
   <Breadcrumb
     items={[
-      { label: "Home", href: "/" },
-      { label: category.category_name, href: `/${categoryKey}/` },
+      { label: place, href: `${base}/` },
+      { label: category.category_name, href: `${base}/${categoryKey}/` },
       { label: name, href: pagePath },
       { label: "Top deals" },
     ]}
@@ -42,12 +45,12 @@ const meta = pageMeta("model_top_deals", modelValues(product, { deals }));
     Asking prices on Facebook Marketplace, all configurations · <LastUpdated iso={data_as_of} />
   </p>
   <div class="mt-6">
-    <ProductTabs categoryKey={categoryKey!} slug={slug!} current="top-deals" />
+    <ProductTabs categoryKey={categoryKey} slug={slug!} current="top-deals" />
   </div>
 
   <div class="mt-6 max-w-3xl space-y-3 text-slate-600">
     <p>
-      These are the cheapest recent listings of the used {name} on Facebook Marketplace in Canada, each compared with
+      These are the cheapest recent listings of the used {name} on Facebook Marketplace in {place}, each compared with
       the 30-day average asking price.
     </p>
     {sentences.length > 0 && <p>{sentences.join(" ")}</p>}
@@ -77,7 +80,7 @@ const meta = pageMeta("model_top_deals", modelValues(product, { deals }));
       subtitle="Every comparable listing, cheapest first. Choose the period, how many to show and how to sort."
     />
     <div class="mt-4">
-      <ListingsTable client:visible slug={slug!} categoryKey={categoryKey!} defaultSort="price_asc" defaultDays={30} defaultPageSize={10} />
+      <ListingsTable client:visible market={market} slug={slug} categoryKey={categoryKey} defaultSort="price_asc" defaultDays={30} defaultPageSize={10} />
     </div>
   </section>
 

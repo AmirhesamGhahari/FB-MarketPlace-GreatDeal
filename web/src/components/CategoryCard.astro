@@ -6,6 +6,7 @@
 import type { CatalogCategory } from "../lib/catalog";
 import { byPopularity, getCategoryDeals, getCategoryTotals, hasData } from "../lib/catalog";
 import { count, moneyShort } from "../lib/format";
+import { getMarket, marketOf } from "../lib/markets";
 
 interface Props {
   category: CatalogCategory;
@@ -16,15 +17,17 @@ interface Props {
   blurb?: string; // the line of text under the title
 }
 
-const { category, gradient, variant = "categories", href = `/${category.category_key}/`, modelPath = "", blurb } = Astro.props;
+const market = marketOf(Astro)!;
+const place = (await getMarket(market)).display_name;
+const { category, gradient, variant = "categories", href = `/${market}/${category.category_key}/`, modelPath = "", blurb } = Astro.props;
 const models = category.products.filter(hasData);
 // A category can have many models: the column lists the ones with the most listings and links to the rest.
 const MAX_MODELS = variant === "home" ? 5 : 6;
 const shownModels = [...models].sort(byPopularity).slice(0, MAX_MODELS);
 const maxListings = Math.max(1, ...shownModels.map((product) => product.listings_30d ?? 0));
-const totals = await getCategoryTotals(category);
+const totals = await getCategoryTotals(market, category);
 // For the deals page: the deals of each model, to average their prices.
-const dealGroups = variant === "top-deals" ? (await getCategoryDeals(category.category_key)).data : [];
+const dealGroups = variant === "top-deals" ? (await getCategoryDeals(market, category.category_key)).data : [];
 const dealsOf = (slug: string) => dealGroups.find((group) => group.slug === slug)?.deals ?? [];
 
 type Row = { label: string; value: string; note?: string; share?: number };
@@ -61,7 +64,7 @@ const totalsRows = [
     <a href={href} class="text-white no-underline hover:text-white hover:no-underline after:absolute after:inset-0">{name}</a>
   </h2>
   <p class="relative mt-2 text-sm leading-relaxed text-white/90">
-    {blurb ?? `Average asking prices, price trends and the best current deals for used ${name} models in Canada.`}
+    {blurb ?? `Average asking prices, price trends and the best current deals for used ${name} models in ${place}.`}
   </p>
 
   <dl class="relative mt-4 divide-y divide-white/15 overflow-hidden rounded-2xl bg-black/20 ring-1 ring-white/10">
@@ -86,7 +89,7 @@ const totalsRows = [
       shownModels.map((product) => (
         <li>
           <a
-            href={`/${category.category_key}/${product.slug}/${modelPath}`}
+            href={`/${market}/${category.category_key}/${product.slug}/${modelPath}`}
             class="relative z-10 block rounded-xl bg-white p-3 text-slate-900 no-underline shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md hover:no-underline"
           >
             <span class="flex items-start justify-between gap-2">

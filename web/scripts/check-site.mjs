@@ -32,6 +32,8 @@ function pathnameOf(file) {
 
 const pages = htmlFiles(DIST).map((file) => ({ file, pathname: pathnameOf(file), html: readFileSync(file, "utf8") }));
 const known = new Set(pages.map((page) => page.pathname));
+// The city folders of the site: the first-level folders that have their own home page and a categories page.
+const cities = new Set(pages.filter((page) => /^\/[^/]+\/categories\/$/.test(page.pathname)).map((page) => page.pathname.split("/")[1]));
 const errors = [];
 const warnings = [];
 
@@ -57,6 +59,17 @@ for (const { pathname, html } of pages) {
     if (!ok) errors.push(`${pathname}: broken internal link ${href}`);
   }
 
+  // A page inside a city must stay inside it: the only links to another city are that city's home page (the city selector).
+  const own = pathname.split("/")[1];
+  if (own && cities.has(own)) {
+    for (const [, city, rest] of html.matchAll(/href="\/([a-z-]+)\/([^"#?]*)/g)) {
+      if (cities.has(city) && city !== own && rest !== "") {
+        errors.push(`${pathname}: links into another city (/${city}/${rest})`);
+        break;
+      }
+    }
+  }
+
   // Sitemap rules.
   if (noindex && sitemapPaths.has(pathname)) errors.push(`${pathname}: is noindex but listed in the sitemap`);
   if (!noindex && !isError && !sitemapPaths.has(pathname)) errors.push(`${pathname}: indexable page missing from the sitemap`);
@@ -80,12 +93,12 @@ for (const { pathname, html } of pages) {
   if (h1Count !== 1) errors.push(`${pathname}: ${h1Count} <h1> elements (expected 1)`);
 }
 
-// Every model's listings page needs its static listings file (/data/listings/{category}/{slug}.json). Missing files are only a warning in a
+// Every model's listings page needs its static listings file (/data/listings/{market}/{category}/{slug}.json). Missing files are only a warning in a
 // hidden build (the table then uses the live API); in the build for launch (PUBLIC_SITE_LIVE=true) they are errors.
 const live = process.env.PUBLIC_SITE_LIVE === "true";
-const listingsPages = pages.filter((page) => /^\/[^/]+\/[^/]+\/listings\/$/.test(page.pathname));
-const missingFiles = listingsPages.filter((page) => !existsSync(join(DIST, "data", "listings", page.pathname.split("/")[1], `${page.pathname.split("/")[2]}.json`)));
-for (const page of missingFiles) (live ? errors : warnings).push(`${page.pathname}: no static listings file in dist/data/listings/{category}/`);
+const listingsPages = pages.filter((page) => /^\/[^/]+\/[^/]+\/[^/]+\/listings\/$/.test(page.pathname));
+const missingFiles = listingsPages.filter((page) => !existsSync(join(DIST, "data", "listings", page.pathname.split("/")[1], page.pathname.split("/")[2], `${page.pathname.split("/")[3]}.json`)));
+for (const page of missingFiles) (live ? errors : warnings).push(`${page.pathname}: no static listings file in dist/data/listings/{market}/{category}/`);
 console.log(`Listings files: ${listingsPages.length - missingFiles.length} of ${listingsPages.length} models.`);
 
 for (const path of sitemapPaths) {

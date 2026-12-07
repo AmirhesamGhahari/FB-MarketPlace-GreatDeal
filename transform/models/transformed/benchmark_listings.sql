@@ -25,14 +25,11 @@ with base_listings as (
         and l.listed_at is not null
         and l.listed_at::date >= '{{ var('benchmark_start_date') }}'::date
         and l.price > 0
-        {% if var('benchmark_market_filter', none) %}
-        -- TEMPORARY (removed in Step 3 of plan_three_cities.md): until the statistics have a city grain, only one city may feed them
-        and m.market_key = '{{ var('benchmark_market_filter') }}'
-        {% endif %}
         -- listings that can't be compared fairly are kept out of every benchmark
         and l.condition is distinct from 'Poor'
         and not l.has_defect_keyword
 ),
+-- ONE pooled outlier rule for all cities: a price must lie between 0.3x and 3x of the model's median over every city
 model_median as (
     select product_model, percentile_cont(0.5) within group (order by price) as median_price
     from base_listings
@@ -48,6 +45,7 @@ where b.price between (0.3 * m.median_price) and (3.0 * m.median_price)
         materialized='table',
         indexes=[
             {'columns': ['fb_listing_id'], 'unique': True},
+            {'columns': ['product_model', 'market_key', 'listed_date']},
             {'columns': ['product_model', 'listed_date']},
         ],
         post_hook='analyze {{ this }}',

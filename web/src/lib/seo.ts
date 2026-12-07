@@ -17,7 +17,8 @@ const file = YAML.parse(raw) as {
 };
 
 export const SEO_GLOBAL = file.global;
-// Where the numbers are from. Always Canada today; the multi-city phase passes the chosen city here (api_front_end.md, Phase 10).
+// Where the numbers are from. City pages pass their city name as `place`; pages that belong to no city (the city picker, About, ...)
+// fall back to Canada.
 export const DEFAULT_PLACE = "Canada";
 
 export type PageKey = Exclude<keyof typeof file.pages, "model_faq">;
@@ -78,10 +79,11 @@ const short = (value: number | null) => (value === null ? null : money(value));
 const num = (value: number | null) => (value === null ? null : value.toLocaleString("en-CA"));
 
 // Values of a model page. Give what the page has; the rest stays missing, so options that need it are skipped.
-export function modelValues(product: ProductSummary, extra: { categoryName?: string; series?: SeriesPoint[]; deals?: Deal[]; dataAsOf?: string } = {}): Values {
+export function modelValues(product: ProductSummary, extra: { place?: string; categoryName?: string; series?: SeriesPoint[]; deals?: Deal[]; dataAsOf?: string } = {}): Values {
   const best = extra.deals?.[0];
   const gap = best && best.price_diff_30d !== null && best.price_diff_30d < 0 ? -best.price_diff_30d : null;
   return {
+    ...(extra.place ? { place: extra.place } : {}),
     model: product.display_name,
     category: extra.categoryName,
     avg30: short(product.avg_price_30d),
@@ -100,10 +102,11 @@ export function modelValues(product: ProductSummary, extra: { categoryName?: str
 
 // Values of a category page or section page: its name, how many models have data, their listings and the range of their
 // 30-day averages.
-export function categoryValues(name: string, cards: CategoryProductCard[]): Values {
+export function categoryValues(name: string, cards: CategoryProductCard[], place?: string): Values {
   const withData = cards.filter((card) => card.avg_price_30d !== null);
   const averages = withData.map((card) => card.avg_price_30d!);
   return {
+    ...(place ? { place } : {}),
     category: name,
     n_models: withData.length,
     listings30: num(withData.reduce((sum, card) => sum + (card.listings_30d ?? 0), 0)),

@@ -1,33 +1,35 @@
 ---
-// Developer-only page: every shared component, in every variant, on one page. Open it at /styleguide/ while running
+// Developer-only page: every shared component, in every variant, on one page. Open it at /toronto/styleguide/ while running
 // `npm run dev`. It is a dynamic route that lists no pages in a production build, so it is not part of the real site.
-import ProductCharts from "../../components/charts/ProductCharts";
-import OverviewChart from "../../components/charts/OverviewChart";
-import Sparkline from "../../components/Sparkline.astro";
-import AdSlot from "../../components/AdSlot.astro";
-import Breadcrumb from "../../components/Breadcrumb.astro";
-import Disclosure from "../../components/Disclosure.astro";
-import LastUpdated from "../../components/LastUpdated.astro";
-import PriceBadge from "../../components/PriceBadge.astro";
-import ProductCard from "../../components/ProductCard.astro";
-import ProductTabs from "../../components/ProductTabs.astro";
-import SectionHeading from "../../components/SectionHeading.astro";
-import StatCard from "../../components/StatCard.astro";
-import Base from "../../layouts/Base.astro";
-import { getCatalog, getProductSeries, hasData, getProductSummary } from "../../lib/catalog";
-import { PRODUCT_TABS } from "../../lib/site";
-import { productSummary } from "../../lib/text";
+import ProductCharts from "../../../components/charts/ProductCharts";
+import OverviewChart from "../../../components/charts/OverviewChart";
+import Sparkline from "../../../components/Sparkline.astro";
+import AdSlot from "../../../components/AdSlot.astro";
+import Breadcrumb from "../../../components/Breadcrumb.astro";
+import Disclosure from "../../../components/Disclosure.astro";
+import LastUpdated from "../../../components/LastUpdated.astro";
+import PriceBadge from "../../../components/PriceBadge.astro";
+import ProductCard from "../../../components/ProductCard.astro";
+import ProductTabs from "../../../components/ProductTabs.astro";
+import SectionHeading from "../../../components/SectionHeading.astro";
+import StatCard from "../../../components/StatCard.astro";
+import Base from "../../../layouts/Base.astro";
+import { getCatalog, getProductSeries, hasData, getProductSummary } from "../../../lib/catalog";
+import { getEnabledMarkets } from "../../../lib/markets";
+import { PRODUCT_TABS } from "../../../lib/site";
+import { productSummary } from "../../../lib/text";
 
-export function getStaticPaths() {
-  return import.meta.env.DEV ? [{ params: { rest: undefined } }] : [];
+export async function getStaticPaths() {
+  return import.meta.env.DEV ? (await getEnabledMarkets()).map((entry) => ({ params: { market: entry.market_key, rest: undefined } })) : [];
 }
 
 // Real data for the samples: the first product that has a page.
-const { categories, data_as_of } = await getCatalog();
+const market = Astro.params.market!;
+const { categories, data_as_of } = await getCatalog(market);
 const category = categories.find((c) => c.products.some(hasData))!;
 const card = category.products.find(hasData)!;
-const { data: product } = await getProductSummary(card.slug);
-const { series } = (await getProductSeries(card.slug)).data;
+const { data: product } = await getProductSummary(market, card.slug);
+const { series } = (await getProductSeries(market, card.slug)).data;
 ---
 
 <Base title="Style guide" description="Internal page showing the shared components." noindex>
@@ -44,7 +46,7 @@ const { series } = (await getProductSeries(card.slug)).data;
 
     <section class="space-y-4">
       <SectionHeading title="Breadcrumb" subtitle="Also writes BreadcrumbList structured data (view the page source)" />
-      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: category.category_name, href: `/${category.category_key}/` }, { label: product.display_name }]} />
+      <Breadcrumb items={[{ label: "Home", href: `/${market}/` }, { label: category.category_name, href: `/${market}/${category.category_key}/` }, { label: product.display_name }]} />
     </section>
 
     <section class="space-y-4">

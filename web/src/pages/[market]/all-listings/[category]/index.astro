@@ -1,0 +1,13 @@
+---
+import HubCategory from "../../../../components/hubs/HubCategory.astro";
+import { getCategoryPaths } from "../../../../lib/catalog";
+
+// One page per city and category: /{market}/all-listings/{category}/
+export async function getStaticPaths() {
+  return getCategoryPaths();
+}
+
+const { category } = Astro.params;
+---
+
+<HubCategory hub="all-listings" categoryKey={category!} />

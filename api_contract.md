@@ -18,6 +18,7 @@ Example values are illustrative.
 | Dates | Timestamps: ISO 8601 in **Toronto time** (`America/Toronto`) with the UTC offset, `-04:00` in summer and `-05:00` in winter (`2026-10-23T10:02:11-04:00`). Calendar dates: `YYYY-MM-DD` (Toronto calendar days; see Section 3). |
 | Missing values | `null`, never an empty string or `0`. The frontend decides how to render it ("Not enough data"). The 25th-percentile cutoff is `null` when the window has fewer than 10 listings. |
 | Slugs | Lowercase with hyphens (`iphone-16-pro-max`). Category keys are lowercase (`iphone`, `macbook`). |
+| Market (city) | Every number belongs to one city. The data endpoints take an optional query parameter `market` (`toronto`, `vancouver`, `calgary`); default `toronto` during the transition (it becomes required later). An unknown value gives `422 invalid_parameter` with the allowed list in `details.allowed`. A city is a "market": the listings inside 65 km of its centre and in Canada. `GET /v1/categories` (the catalog) and `GET /v1/markets` have no `market` parameter. The CDN caches each `?market=` value separately. |
 
 ### 1.1 Envelope
 
@@ -68,7 +69,7 @@ Set by the API on every response, so they work the same locally and behind any C
 
 | Response | `Cache-Control` |
 |---|---|
-| Successful `GET` (200) | `public, max-age=120, s-maxage=21600, stale-if-error=86400` (browser 2 min; CDN 6 hours; the CDN cache is purged after each pipeline run; if the origin returns a 5xx or is unreachable, the CDN may serve an expired copy for up to 24 more hours) |
+| Successful `GET` (200) | `public, max-age=300, s-maxage=21600, stale-if-error=86400` (browser 5 min; CDN 6 hours; the CDN cache is purged after each pipeline run; if the origin returns a 5xx or is unreachable, the CDN may serve an expired copy for up to 24 more hours) |
 | Any error | `no-store` (a temporary 503 must never be cached) |
 
 ---
@@ -95,11 +96,36 @@ Categories with their product counts.
 
 Ordered by `category_key`.
 
+### 2.1.1 `GET /v1/markets`
+
+The cities the website shows (`site_enabled` in the markets seed), each with the product slugs that have enough data there (at least 10 listings in the last 30 days). The website uses it for the city picker and to decide which product pages to build.
+
+- Source: `serving.dim_markets` left-joined to `serving.mart_product_summary` (`has_enough_data`)
+- Parameters: none. Errors: `503 database_unavailable` if no city is enabled.
+
+```json
+{
+  "data_as_of": "2026-12-07T10:02:11-05:00",
+  "data": [
+    {
+      "market_key": "toronto",
+      "display_name": "Toronto",
+      "province": "ON",
+      "center_lat": 43.6532,
+      "center_lon": -79.3832,
+      "radius_km": 65,
+      "products_with_enough_data": ["iphone-15", "iphone-16-pro-max"]
+    }
+  ]
+}
+```
+
 ### 2.2 `GET /v1/categories/{category_key}/products`
 
 The products in one category, with headline stats (one card per product on the category page).
 
 - Source: `serving.dim_products` (the catalog: which products are in the category) left-joined to `serving.mart_product_summary` (stats). `data_as_of` is the build time of `dim_products` (not of the stats in the cards).
+- Parameter `market` (see Section 1). The response carries `market_key`, and each card has `has_enough_data` (false when the city has fewer than 10 listings in 30 days; then the website shows no page for that product in that city).
 - A catalog product that has no data yet is still listed, with all four stats `null`. Its product page (`GET /v1/products/{slug}`) returns `404` until data exists, so the frontend should show "no data yet" and not link it.
 - Errors: `category_not_found` (a key that is not in the catalog)
 
@@ -129,8 +155,9 @@ Products are ordered by `display_name`.
 
 Full summary stats for one product (the stat cards on the product page). All columns of `mart_product_summary` except `updated_at`, which becomes `data_as_of`. The shape is flat on purpose; unused fields can be removed later.
 
-- Source: `serving.mart_product_summary`
-- Errors: `product_not_found`
+- Source: `serving.mart_product_summary` (one row per product and city)
+- Parameter `market` (see Section 1). The response also carries `market_key` and `has_enough_data`.
+- Errors: `product_not_found` (also when the product has no row in that city)
 
 ```json
 {
@@ -170,8 +197,8 @@ Notes:
 All chart data for one product: one object per day, oldest first, up to 60 days. One request feeds all five charts. The frontend trims to 10/20/30 days itself.
 
 - Source: `serving.mart_product_daily`
-- Parameters: none
-- Errors: `product_not_found`
+- Parameters: `market` (see Section 1); the response carries `market_key`
+- Errors: `product_not_found` (also when the product has no data in that city)
 
 ```json
 {
@@ -221,6 +248,7 @@ Listings behind a product page, paginated. Every listing is a benchmark listing 
 
 | Parameter | Allowed values | Default |
 |---|---|---|
+| `market` | `toronto`, `vancouver`, `calgary` | `toronto` |
 | `window` | `30d`, `15d`, `7d`, `3d`, `1d` (filter: `days_ago < N`; `1d` means listed today so far, not the last 24 hours) | `15d` |
 | `sort` | `price_asc`, `price_desc`, `newest` | `price_asc` |
 | `page` | integer from 1 to 30 | `1` |
@@ -237,6 +265,7 @@ Example: `GET /v1/products/iphone-16-pro-max/listings?window=7d&sort=price_asc&p
   "data_as_of": "2026-10-23T10:02:11-04:00",
   "data": [
     {
+      "market_key": "toronto",
       "fb_listing_id": "123456789",
       "listing_url": "https://www.facebook.com/marketplace/item/123456789",
       "title": "iPhone 16 Pro Max 256GB",
@@ -280,6 +309,7 @@ The whole list of one product's listings from the last 30 days in a single respo
   "data_as_of": "2026-10-23T10:02:11-04:00",
   "data": [
     {
+      "market_key": "toronto",
       "fb_listing_id": "123456789",
       "listing_url": "https://www.facebook.com/marketplace/item/123456789",
       "title": "iPhone 16 Pro Max 256GB",
@@ -304,7 +334,7 @@ The whole list of one product's listings from the last 30 days in a single respo
 The best current deals of one category (`iphone`, `macbook`, ...): up to 25 listings per product (dbt variable `top_deals_per_product`; changed from 10 on 2026-11-24), grouped by product. A deal is ranked by how far its price is below the product's 30-day 25th-percentile cutoff (largest gap first), among listings from the last 30 days.
 
 - Source: `serving.mart_top_deals`; the category is checked against `serving.dim_products` (the catalog)
-- Parameters: `category_key` in the path
+- Parameters: `category_key` in the path; `market` (see Section 1). Each product object carries `market_key`.
 - `data_as_of`: build time of `mart_top_deals`.
 - Errors: `category_not_found` (a key that is not in the catalog) → `404`. If `mart_top_deals` has no rows at all (no deals for any category) there is no build time to report, so the response is `503 database_unavailable`.
 - A category in the catalog that has no deals, while other categories do, returns `200` with `"data": []`.

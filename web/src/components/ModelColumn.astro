@@ -1,6 +1,6 @@
 ---
 // One model as a tall column in a carousel. What it shows depends on the page it is on (`variant`):
-//   "category"        the model list of a category (/iphone/): price trend, numbers, 7-day charts and the 3 best deals
+//   "category"        the model list of a category (/toronto/iphone/): price trend, numbers, 7-day charts and the 3 best deals
 //   "market-insights" /market-insights/iphone/: price trend, numbers and the 7-day charts
 //   "top-deals"       /top-deals/iphone/: the 4 best deals, each in its own tile
 //   "all-listings"    /all-listings/iphone/: how to filter the listings, and the numbers for 7, 15 and 30 days
@@ -8,6 +8,7 @@
 import type { CategoryProductCard } from "../lib/api";
 import { count, moneyShort } from "../lib/format";
 import { getCategoryDeals, getProductSeries, getProductSummary, hasData } from "../lib/catalog";
+import { marketOf } from "../lib/markets";
 import { formatPct, trend30 } from "../lib/text";
 import DealTile from "./DealTile.astro";
 import Sparkline from "./Sparkline.astro";
@@ -19,17 +20,18 @@ interface Props {
 }
 
 const { variant, card, categoryKey } = Astro.props;
+const market = marketOf(Astro)!;
 const ready = hasData(card);
-const pagePath = `/${categoryKey}/${card.slug}/`;
+const pagePath = `/${market}/${categoryKey}/${card.slug}/`;
 const name = card.display_name;
 
 const withInsights = variant === "category" || variant === "market-insights";
-const series = ready && (withInsights || variant === "all-listings") ? (await getProductSeries(card.slug)).data.series : [];
+const series = ready && (withInsights || variant === "all-listings") ? (await getProductSeries(market, card.slug)).data.series : [];
 const deals =
   ready && (variant === "category" || variant === "top-deals")
-    ? ((await getCategoryDeals(categoryKey)).data.find((group) => group.slug === card.slug)?.deals ?? [])
+    ? ((await getCategoryDeals(market, categoryKey)).data.find((group) => group.slug === card.slug)?.deals ?? [])
     : [];
-const summary = ready && variant === "all-listings" ? (await getProductSummary(card.slug)).data : null;
+const summary = ready && variant === "all-listings" ? (await getProductSummary(market, card.slug)).data : null;
 
 // Insights: the 30-day trend and the last 7 full days (today is only partly over, so it is left out of the small charts).
 const trend = withInsights ? trend30(series) : null;

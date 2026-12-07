@@ -1,0 +1,11 @@
+---
+import HubRoot from "../../../components/hubs/HubRoot.astro";
+import { getMarketPaths } from "../../../lib/markets";
+
+// One page per city: /{market}/all-listings/
+export async function getStaticPaths() {
+  return getMarketPaths();
+}
+---
+
+<HubRoot hub="all-listings" />
