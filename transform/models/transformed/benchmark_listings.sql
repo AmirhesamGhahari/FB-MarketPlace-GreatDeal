@@ -9,6 +9,7 @@ with base_listings as (
         l.storage_gb,
         l.color,
         l.location_city,
+        m.market_key,
         l.listed_at,
         l.listed_at::date as listed_date,
         l.price,
@@ -16,12 +17,18 @@ with base_listings as (
         l.condition,
         l.estimated_market_value
     from {{ ref('dim_classified_listings') }} as l
+    -- only listings that belong to one of our cities (within its radius AND in Canada; see dim_listing_markets)
+    inner join {{ ref('dim_listing_markets') }} as m on m.fb_listing_id = l.fb_listing_id and m.market_key is not null
     where l.listing_type in ('gaming_console', 'laptop', 'smartphone', 'smartwatch', 'smart_ring', 'tablet', 'earbuds')
         and l.is_relevant_listing is true
         and l.product_model is not null
         and l.listed_at is not null
         and l.listed_at::date >= '{{ var('benchmark_start_date') }}'::date
         and l.price > 0
+        {% if var('benchmark_market_filter', none) %}
+        -- TEMPORARY (removed in Step 3 of plan_three_cities.md): until the statistics have a city grain, only one city may feed them
+        and m.market_key = '{{ var('benchmark_market_filter') }}'
+        {% endif %}
         -- listings that can't be compared fairly are kept out of every benchmark
         and l.condition is distinct from 'Poor'
         and not l.has_defect_keyword

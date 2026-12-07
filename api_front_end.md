@@ -1,7 +1,11 @@
 # API & Front End — Design and Development Guide
 
-Status: **IN PROGRESS.** Phases 0 to 3 code is written (dbt serving models, catalog seed, reader-role migration, API contract, all six endpoints). Phase 4 (infra: api, web, cdn, monitoring) is written and committed; 4c/4d were applied by the owner and answer through API Gateway and CloudFront, 4e (monitoring, tags, concurrency) is committed and its apply is owner-run. Rollouts and runs against Aurora (dbt serving build, timezone full refresh, Alembic migration, `uvicorn` checks) are owner-run and may still be pending; see the build log (Section 12) for "Not run" items. **Next: Phase 5 (frontend), starting with the framework/chart decisions (Section 5.5).** Phases 6 and 7 (CI/CD, hardening) have not started.
-Last updated: 2026-11-06
+Status (refreshed 2026-12-07): **IN PROGRESS, site online but hidden.**
+- **Done (code written):** Phases 0 to 3 (dbt serving models, catalog seed of 69 products, API with 7 endpoints, contract), Phase 4 (API, web, CDN, monitoring infrastructure), Phase 5 (Astro website, steps F1 to F10 and the SEO text templates of Phase 6A), Phase 6.0 (domain `techdealradar.ca`, Route 53, ACM, CloudFront function) and Phases 6.1 and 6.2 (API and web deploy pipelines, website rebuilt after each data run). The site is online at `techdealradar.ca` in **hidden mode**: the launch switch `site_live` is off, so pages carry `noindex` and `robots.txt` disallows everything. The owner wants it to stay hidden while it is in development.
+- **Owner-run and possibly still pending:** Aurora and Terraform rollouts (see Section 12 "Not run" items and 13.2 to 13.5); I cannot see AWS or Aurora, so Step 0 of `plan_three_cities.md` asks the owner to confirm them.
+- **In progress now:** making every number follow the city. **The confirmed plan is `plan_three_cities.md`** (Toronto, Vancouver, Calgary; Steps 0 to 7). It supersedes the Phase 10 text in this file. Sold-listing handling (Phase 8) is planned in `plan_city_and_availability.md` and comes after Step 3 of the cities plan.
+- **Not started or open:** Phase 6A owner read-through of the wording, Phase 6B visuals (logo, images), Phase 7 hardening, launch day (the `site_live` switch and Search Console), and the open items in Section 13 (13.1 is fixed by Step 1 of the cities plan).
+Last updated: 2026-12-07
 
 This is the working reference for adding a public website on top of the FB Marketplace Great Deals pipeline. It records what exists today, the architecture we chose, the reasoning, and the build order. Update the checklists and the "Decisions" section as work progresses.
 
@@ -479,6 +483,8 @@ Not blocking the hidden publish: 13.1 (US listings) and the Phase 6A read-throug
 
 ### Phases 8, 9 and 10 (after launch, once Phases 6 and 7 are done; planned 2026-11-25)
 
+> **SUPERSEDED IN PART (2026-12-07).** Phase 10 was narrowed by the owner to three cities (Toronto, Vancouver, Calgary), 70 km each, with the city in the URL path (`/toronto/...`), a city-picker home page and **no Canada-wide rollup**. Read `plan_three_cities.md` instead of the Phase 10 sections below; where they disagree (market list, `/cities/...` URLs, the `canada` rollup, build snapshots) the new plan wins. The text below is kept as background for the reasoning and the risks table. Phase 8 (listing availability) is detailed in `plan_city_and_availability.md`.
+
 These phases come after Phase 7. Phases 8 and 9 are short; they only group the ideas of Section 11 so the numbering is clear. Phase 10 is the big one and has its own plan below.
 
 | Phase | What | Where it is described |
@@ -486,6 +492,10 @@ These phases come after Phase 7. Phases 8 and 9 are short; they only group the i
 | 8 | **Listing availability:** re-check the listings the site shows (cheapest and top deals), mark sold or gone, full listing lifecycle (`last_seen_at`, status) | 11.1 and 11.3 |
 | 9 | **Alerts and faster serving:** email deal alerts (and later accounts and watchlists), pre-built JSON or DynamoDB if cold starts or cache misses become a real problem | 11.2, 11.4 and the home page "alerts coming soon" |
 | 10 | **Multi-city:** the user picks a city and every number, chart, deal and listing follows it | The "Phase 10" sections below |
+
+**Update 2026-12-07:** the owner narrowed Phase 10 to three cities (Toronto, Vancouver, Calgary, 70 km, city in the URL path, no Canada-wide rollup, site stays hidden); the confirmed step-by-step plan is `plan_three_cities.md`. It supersedes the market list, the `/cities/...` URL option and the `canada` rollup in the Phase 10 text below.
+
+**Update 2026-11-30:** options, costs, the shared data model (`fb_listing_status` plus geo columns), the order of work and the measurements to run first for Phases 8 and 10 are in `plan_city_and_availability.md` (repo root). It also explains why the site is not indexed yet (the `site_live` launch switch is still off) and recommends doing the country filter (10.1 minimal) and going live before the rest of Phase 10.
 
 #### Phase 10: goal and why it matters
 

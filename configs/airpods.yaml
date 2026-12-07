@@ -28,7 +28,7 @@ sources:
       use_deduplication: true
       fetch_detailed_items: true
       listings_per_search: 200
-      filter_keywords: "airpods"
+      filter_keywords: "airpod"
       actor_timeout_secs: 10800
       actor_memory_mb: 2048
 
@@ -39,6 +39,6 @@ sources:
       fetch_detailed_items: true
       listings_per_search: 100
       days_listed: "30"
-      filter_keywords: "airpods"
+      filter_keywords: "airpod"
       actor_timeout_secs: 3600
       actor_memory_mb: 1024

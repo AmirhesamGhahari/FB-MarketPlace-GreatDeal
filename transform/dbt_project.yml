@@ -16,6 +16,10 @@ vars:
   chart_days: 60
   listings_days: 30
   top_deals_per_product: 25
+  # Canadian province and territory codes as Facebook returns them in location.state (used by dim_listing_markets)
+  canadian_province_codes: ['ON', 'QC', 'BC', 'AB', 'MB', 'SK', 'NS', 'NB', 'NL', 'PE', 'YT', 'NT', 'NU']
+  # TEMPORARY until Step 3 of plan_three_cities.md gives the statistics a city grain: only this city feeds benchmark_listings
+  benchmark_market_filter: 'toronto'
 
 # tests only warn: a data-quality problem is reported but never blocks the pipeline
 data_tests:

@@ -26,11 +26,28 @@ models:
           - accepted_values:
               values: ['smartphone', 'laptop', 'tablet', 'gaming_console', 'smartwatch', 'earbuds', 'smart_ring', 'case', 'accessory', 'parts', 'box_only', 'buyer_post', 'multiple_items', 'other']
 
-  - name: benchmark_listings
-    description: "Listings that count toward price benchmarks (price > 0, not Poor condition, no defect keyword, listed on/after benchmark_start_date, price within 0.3x-3x of the model median). Shared by fct_products_daily and the website serving models."
+  - name: dim_listing_markets
+    description: "One row per listing: its city (market_key) decided from the listing's own coordinates (inside the city's radius AND the listing's province code equals the city's province), with a city-name fallback when coordinates are missing. market_key is null for listings outside every city; exclusion_reason says why (not_canadian_province, outside_radius, no_coordinates_unmapped_city)."
     columns:
       - name: fb_listing_id
         tests: [unique, not_null]
+      - name: market_key
+        tests:
+          - relationships:
+              to: ref('markets')
+              field: market_key
+      - name: exclusion_reason
+        tests:
+          - accepted_values:
+              values: ['not_canadian_province', 'outside_radius', 'no_coordinates_unmapped_city']
+
+  - name: benchmark_listings
+    description: "Listings that count toward price benchmarks (belongs to one of our cities, price > 0, not Poor condition, no defect keyword, listed on/after benchmark_start_date, price within 0.3x-3x of the model median). Shared by fct_products_daily and the website serving models."
+    columns:
+      - name: fb_listing_id
+        tests: [unique, not_null]
+      - name: market_key
+        tests: [not_null]
       - name: price
         tests: [not_null]
 

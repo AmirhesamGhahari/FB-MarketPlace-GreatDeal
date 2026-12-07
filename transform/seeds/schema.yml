@@ -15,3 +15,41 @@ seeds:
         tests: [unique, not_null]
       - name: slug
         tests: [unique, not_null]
+
+  - name: markets
+    description: "The cities (markets) of the site: centre, radius, province, the text sent to Apify, and two switches. scrape_enabled = the scraper collects this city; site_enabled = the website shows it. The list is read by dbt AND by the scraper (the file is in the Docker image), so it exists in one place only."
+    config:
+      column_types:
+        market_key: text
+        display_name: text
+        province: text
+        center_lat: numeric
+        center_lon: numeric
+        radius_km: integer
+        search_location: text
+        scrape_enabled: boolean
+        site_enabled: boolean
+    columns:
+      - name: market_key
+        description: "URL-safe key, lowercase (toronto). Must never equal a top-level page name of the website (about, privacy, ...)."
+        tests: [unique, not_null]
+      - name: province
+        description: "Two-letter code; a listing only belongs to a city when its own province code equals this."
+        tests: [not_null]
+
+  - name: city_market_map
+    description: "Fallback only: city name (lowercase) plus province code to market, for listings that have no coordinates. Starter list; the unmapped-city report after each run shows what to add."
+    config:
+      column_types:
+        city_key: text
+        state_code: text
+        market_key: text
+    columns:
+      - name: city_key
+        tests: [not_null]
+      - name: market_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('markets')
+              field: market_key
