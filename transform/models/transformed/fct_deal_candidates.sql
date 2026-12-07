@@ -52,6 +52,7 @@ select
     l.scraped_at,
     l.classified_at,
     current_timestamp as evaluated_at,
+    m.market_key,
     f.stat_date as benchmark_date,
     f.listings_30d,
     f.cutoff_price_cheapest_25pct_30d,
@@ -59,10 +60,9 @@ select
         f.listings_30d >= 10 and l.price <= f.cutoff_price_cheapest_25pct_30d,
         false
     ) as hit_cheapest_25pct_30d,
-    exists (
-        select 1 from {{ ref('dim_toronto_area_cities') }} as c
-        where c.city_key = lower(trim(l.location_city))
-    ) as within_90km_toronto,
+    -- name kept because the notify stage and the stored rows use it; it now means "belongs to the Toronto market"
+    -- (within 65 km of Toronto and in Canada, see dim_listing_markets), not the old hard-coded 90 km city list
+    coalesce(m.market_key = 'toronto', false) as within_90km_toronto,
     case
         -- first build: skip the existing backlog by listing age. Incremental runs: age of this version
         -- of the listing (when we scraped it), so a price drop on an older listing is still evaluated
@@ -83,8 +83,12 @@ from new_listings as l
 cross join latest_benchmark as lb
 left join {{ ref('benchmark_listings') }} as bl
     on bl.fb_listing_id = l.fb_listing_id
+left join {{ ref('dim_listing_markets') }} as m
+    on m.fb_listing_id = l.fb_listing_id
+-- the benchmark is the one of the listing's own city
 left join {{ ref('fct_products_daily') }} as f
     on f.product_model = l.product_model
+    and f.market_key = m.market_key
     and f.stat_date = l.listed_at::date - 1
 
 {{
@@ -93,6 +97,7 @@ left join {{ ref('fct_products_daily') }} as f
         unique_key='fb_listing_id',
         incremental_strategy='delete+insert',
         full_refresh=false,
+        on_schema_change='append_new_columns',
         indexes=[
             {'columns': ['fb_listing_id'], 'unique': True},
             {'columns': ['raw_listing_id'], 'unique': True},

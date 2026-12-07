@@ -1,5 +1,6 @@
 select
     p.slug,
+    b.market_key,
     b.fb_listing_id,
     b.listing_url,
     b.title,
@@ -17,15 +18,15 @@ select
     current_timestamp as updated_at
 from {{ ref('dim_products') }} as p
 inner join {{ ref('benchmark_listings') }} as b on b.product_model = p.product_model
-left join {{ ref('mart_product_summary') }} as s on s.slug = p.slug
+left join {{ ref('mart_product_summary') }} as s on s.slug = p.slug and s.market_key = b.market_key
 where b.listed_date > current_date - {{ var('listings_days') }}
 
 {{
     config(
         indexes=[
             {'columns': ['fb_listing_id'], 'unique': True},
-            {'columns': ['slug', 'price']},
-            {'columns': ['slug', 'listed_at']},
+            {'columns': ['slug', 'market_key', 'price']},
+            {'columns': ['slug', 'market_key', 'listed_at']},
         ]
     )
 }}

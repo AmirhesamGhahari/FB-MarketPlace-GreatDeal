@@ -4,8 +4,9 @@ Called by the SFN TaskProducer state. Reads DynamoDB to determine the
 run mode (initial vs periodic) for each category config, then returns
 a task list that SFN uses to drive the RunFBLegacy Map state.
 
-Manual override: pass {"tasks": {"facebook_legacy": [...]}} as SFN input
-to bypass DynamoDB lookup and run specific tasks directly.
+Manual override: pass {"tasks": {"facebook_legacy": [{"config": "iphone", "items": [task, ...]}]}} as SFN input
+to bypass DynamoDB lookup and run specific tasks directly (one group per category; each task is
+{"command": [...], "state_key": "...", "mode": "..."}).
 """
 from __future__ import annotations
 
@@ -49,7 +50,8 @@ def lambda_handler(event, context):
     run_id = str(uuid.uuid4())
     now = datetime.now(ZoneInfo("America/Toronto")).isoformat()
 
-    facebook_legacy_tasks = []
+    # One group per category: Step Functions runs groups in parallel but the cities inside a group one after another
+    groups: dict[str, list[dict]] = {}
     for config, market in pairs:
         state_key = f"{config}#facebook_legacy#{market}"
         mode = modes.get(state_key)
@@ -60,11 +62,12 @@ def lambda_handler(event, context):
             "run-facebook", "from-apify", "--config", config, "--market", market,
             "--mode", mode, "--stage", "all",
         ]
-        facebook_legacy_tasks.append({
+        groups.setdefault(config, []).append({
             "command": command,
             "state_key": state_key,
             "mode": mode,
         })
+    facebook_legacy_tasks = [{"config": c, "items": items} for c, items in groups.items()]
 
     return {
         "run": {"id": run_id, "started_at": now},

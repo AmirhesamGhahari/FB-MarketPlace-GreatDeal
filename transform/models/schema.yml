@@ -57,32 +57,52 @@ models:
       - name: slug
         tests: [unique, not_null]
 
-  - name: mart_product_summary
-    description: "Serving layer: one row per product with the latest-day rolling 7d/30d stats (listings, averages, deal_score >= 8 variants, 25th-percentile cutoffs, lowest 5 listings). Read from the latest fct_products_daily row; no history (charts use the daily table)."
+  - name: dim_markets
+    description: "Serving layer: the cities of the site, one row per market_key (from the markets seed). Which products have enough data in a city comes from mart_product_summary.has_enough_data."
     columns:
-      - name: slug
+      - name: market_key
         tests: [unique, not_null]
 
-  - name: mart_product_daily
-    description: "Serving layer: daily trend per product for the product-page charts, one row per product per day over the last chart_days days (today included, partial). Read from fct_products_daily. lowest_3_deals_7d is the first three entries of lowest_5_deals_7d; lowest_5_avg_1d is the average price of the up to 5 cheapest listings posted that day; lowest_5_deals_1d lists those listings and cutoff_price_cheapest_25pct_1d is the price under which the cheapest 25% of that day's own listings fall."
+  - name: mart_product_summary
+    description: "Serving layer: one row per product AND city with the latest-day rolling 7d/30d stats (listings, averages, deal_score >= 8 variants, 25th-percentile cutoffs, lowest 5 listings). Read from the latest fct_products_daily row; no history (charts use the daily table). has_enough_data = at least min_listings_for_page (10) listings in the last 30 days in that city; the website builds a (product, city) page only then."
     columns:
       - name: slug
+        tests: [not_null]
+      - name: market_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('markets')
+              field: market_key
+      - name: has_enough_data
+        tests: [not_null]
+
+  - name: mart_product_daily
+    description: "Serving layer: daily trend per product and city for the product-page charts, one row per product, city and day over the last chart_days days (today included, partial). Read from fct_products_daily. lowest_3_deals_7d is the first three entries of lowest_5_deals_7d; lowest_5_avg_1d is the average price of the up to 5 cheapest listings posted that day; lowest_5_deals_1d lists those listings and cutoff_price_cheapest_25pct_1d is the price under which the cheapest 25% of that day's own listings fall."
+    columns:
+      - name: slug
+        tests: [not_null]
+      - name: market_key
         tests: [not_null]
       - name: stat_date
         tests: [not_null]
 
   - name: mart_product_listings
-    description: "Serving layer: listings behind a product page, one row per benchmark listing of an enabled product from the last listings_days days. days_ago = today minus listed date, so any 'last N days' filter is days_ago < N. avg_price_30d/7d come from mart_product_summary; price_diff_* = price minus that average (negative = cheaper than average)."
+    description: "Serving layer: listings behind a product page in one city, one row per benchmark listing of an enabled product from the last listings_days days. days_ago = today minus listed date, so any 'last N days' filter is days_ago < N. avg_price_30d/7d come from mart_product_summary; price_diff_* = price minus that average (negative = cheaper than average)."
     columns:
       - name: slug
+        tests: [not_null]
+      - name: market_key
         tests: [not_null]
       - name: fb_listing_id
         tests: [unique, not_null]
 
   - name: mart_top_deals
-    description: "Serving layer: the top_deals_per_product cheapest listings per product from the last 30 days, ranked by gap below cutoff_price_cheapest_25pct_30d (largest gap = rank 1). Built from mart_product_listings; products without a 30d cutoff (fewer than 10 listings) have no rows."
+    description: "Serving layer: the top_deals_per_product cheapest listings per product and city from the last 30 days, ranked by gap below cutoff_price_cheapest_25pct_30d (largest gap = rank 1). Built from mart_product_listings; products without a 30d cutoff (fewer than 10 listings) have no rows."
     columns:
       - name: slug
+        tests: [not_null]
+      - name: market_key
         tests: [not_null]
       - name: deal_rank
         tests: [not_null]
@@ -166,21 +186,23 @@ models:
         tests: [unique, not_null]
 
   - name: fct_products_daily
-    description: "Built only from comparable listings: relevant, price > 0, condition not Poor, no defect keyword, and price between 0.3x and 3x the product's median price. One row per product_model and stat_date (listed_at date), one row per day from the product's first listing date through today. Cumulative and rolling 30d/7d/3d/1d listing counts and average prices (windows include stat_date), the same for deal_score >= 8 (deal8_ prefix), and for New / Like New listings (good_condition_count_*, good_condition_avg_*, rolling windows only). avg_market_value_30d is the average Gemini estimated_market_value. lowest_5_deals_* and deal8_lowest_5_deals_* hold the 5 cheapest listings per rolling window (jsonb array of {listing_id, url, price}, cheapest first). cutoff_price_cheapest_25pct_* and deal8_cutoff_price_cheapest_25pct_* are the 25th percentile price per rolling window, null unless the window has at least 10 listings in that group. Listings with implausible prices are excluded."
+    description: "Built only from comparable listings: relevant, price > 0, condition not Poor, no defect keyword, and price between 0.3x and 3x the product's median price. One row per product_model, market_key (city) and stat_date (listed_at date), one row per day from the first listing date of that product in that city through today. Every number is computed inside one city; the outlier price rule (0.3x-3x of the model median) is pooled over all cities. Cumulative and rolling 30d/7d/3d/1d listing counts and average prices (windows include stat_date), the same for deal_score >= 8 (deal8_ prefix), and for New / Like New listings (good_condition_count_*, good_condition_avg_*, rolling windows only). avg_market_value_30d is the average Gemini estimated_market_value. lowest_5_deals_* and deal8_lowest_5_deals_* hold the 5 cheapest listings per rolling window (jsonb array of {listing_id, url, price}, cheapest first). cutoff_price_cheapest_25pct_* and deal8_cutoff_price_cheapest_25pct_* are the 25th percentile price per rolling window, null unless the window has at least 10 listings in that group. Listings with implausible prices are excluded."
     columns:
       - name: product_model
+        tests: [not_null]
+      - name: market_key
         tests: [not_null]
       - name: stat_date
         tests: [not_null]
 
   - name: dim_toronto_area_cities
-    description: "Cities from the listing data that are under 90 km (straight line) from downtown Toronto,. city_key is the lowercased city name, matched against location_city in fct_deal_candidates. Cities not listed are treated as too far."
+    description: "NO LONGER USED by any model (replaced by dim_listing_markets in the city work); kept until the cleanup step. Cities from the listing data that are under 90 km (straight line) from downtown Toronto,. city_key is the lowercased city name, matched against location_city in fct_deal_candidates. Cities not listed are treated as too far."
     columns:
       - name: city_key
         tests: [unique, not_null]
 
   - name: fct_deal_candidates
-    description: "One row per fb_listing_id: the evaluation of the listing's latest version. A listing is evaluated when it first appears in dim_classified_listings, and evaluated again (the row is replaced) when it gets a new version or is re-classified, against its product's benchmarks from the day before it was listed. hit_cheapest_25pct_30d: listings_30d >= 10 and price <= cutoff_price_cheapest_25pct_30d. too_cheap means price < 0.3x the cutoff. within_90km_toronto: location_city is in dim_toronto_area_cities (cities under 90 km from Toronto). Alerts need both. skip_reason (old_record, poor_condition, defect_keyword, excluded_from_benchmark, no_benchmark, insufficient_history, too_cheap, stale_benchmark) is set when the listing must not be alerted on; old_record means the listing was listed (first build) or this version was scraped (incremental runs) more than candidate_max_age_days ago. Never full-refreshed (full_refresh=false). Read by the notify stage."
+    description: "One row per fb_listing_id: the evaluation of the listing's latest version. A listing is evaluated when it first appears in dim_classified_listings, and evaluated again (the row is replaced) when it gets a new version or is re-classified, against its product's benchmarks from the day before it was listed. hit_cheapest_25pct_30d: listings_30d >= 10 and price <= cutoff_price_cheapest_25pct_30d. too_cheap means price < 0.3x the cutoff. within_90km_toronto (name kept for compatibility): the listing belongs to the Toronto market (within 65 km of Toronto and in Canada, from dim_listing_markets). Alerts need both. market_key is the listing's city; the benchmark used is the one of that city. skip_reason (old_record, poor_condition, defect_keyword, excluded_from_benchmark, no_benchmark, insufficient_history, too_cheap, stale_benchmark) is set when the listing must not be alerted on; old_record means the listing was listed (first build) or this version was scraped (incremental runs) more than candidate_max_age_days ago. Never full-refreshed (full_refresh=false). Read by the notify stage."
     columns:
       - name: fb_listing_id
         tests: [unique, not_null]

@@ -1,5 +1,6 @@
 select
     p.slug,
+    f.market_key,
     f.stat_date,
     f.listings_1d,
     f.avg_price_1d,
@@ -37,8 +38,8 @@ where f.stat_date > current_date - {{ var('chart_days') }}
 {{
     config(
         indexes=[
-            {'columns': ['slug', 'stat_date'], 'unique': True},
-            {'columns': ['slug']},
+            {'columns': ['slug', 'market_key', 'stat_date'], 'unique': True},
+            {'columns': ['slug', 'market_key']},
             {'columns': ['stat_date']},
         ]
     )
