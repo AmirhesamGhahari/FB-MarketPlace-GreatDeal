@@ -48,6 +48,15 @@ module "ecs" {
   deal_alerts_topic_arn     = module.notifications.deal_alerts_topic_arn
 }
 
+# Cities to scrape per category = the keys of the `markets:` mapping inside each configs/<name>.yaml (the YAML files are the single
+# place to edit). Changing a list needs a `terraform apply` so the fan-out Lambda gets the new value.
+locals {
+  market_rollout = {
+    for c in var.category_configs :
+    c => keys(yamldecode(file("${path.module}/../../configs/${c}.yaml")).sources.facebook_legacy.markets)
+  }
+}
+
 module "scheduler" {
   source             = "./modules/scheduler"
   app_name           = var.app_name
@@ -57,6 +66,7 @@ module "scheduler" {
   public_subnet_ids  = module.networking.public_subnet_ids
   ecs_task_sg_id     = module.networking.ecs_task_sg_id
   category_configs   = var.category_configs
+  market_rollout     = local.market_rollout
   lambda_source_dir  = "${path.module}/../lambda/fanout"
   task_family        = "${var.app_name}-pipeline"
 

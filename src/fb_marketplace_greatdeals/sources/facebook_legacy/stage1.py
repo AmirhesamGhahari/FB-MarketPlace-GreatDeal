@@ -110,14 +110,14 @@ _INSERT_SQL = text("""
         location_city, location_state,
         image_urls, is_sold, listed_at, scraped_at,
         search_query, fb_condition, delivery_types, is_highly_rated_seller, original_price,
-        raw_payload, valid_from, valid_to
+        raw_payload, search_market_key, valid_from, valid_to
     ) VALUES (
         :category_id, :category_key, :pipeline_run_id, :fb_listing_id, :listing_url, :seller_profile_id,
         :title, :description, :price, :currency,
         :location_city, :location_state,
         CAST(:image_urls AS JSONB), :is_sold, :listed_at, :scraped_at,
         :search_query, :fb_condition, CAST(:delivery_types AS JSONB), :is_highly_rated_seller, :original_price,
-        CAST(:raw_payload AS JSONB), now(), NULL
+        CAST(:raw_payload AS JSONB), :search_market_key, now(), NULL
     )
 """)
 
@@ -128,7 +128,9 @@ _CLOSE_CURRENT_SQL = text("""
 """)
 
 
-def _build_params(record: dict, run_id: uuid.UUID, category_id: uuid.UUID, category_key: str) -> dict:
+def _build_params(
+    record: dict, run_id: uuid.UUID, category_id: uuid.UUID, category_key: str, market_key: Optional[str] = None
+) -> dict:
     price = record.get("price") or {}
     location = record.get("location") or {}
     extra = record.get("extraListingData") or {}
@@ -179,6 +181,8 @@ def _build_params(record: dict, run_id: uuid.UUID, category_id: uuid.UUID, categ
         "is_highly_rated_seller": is_highly_rated,
         "original_price": original_price,
         "raw_payload": json.dumps(record),
+        # Which city's search found the listing (audit only; the listing's own location decides its city in dbt)
+        "search_market_key": market_key,
     }
 
 
@@ -191,6 +195,7 @@ def _create_run(
     category_key: str,
     category_id: uuid.UUID,
     mode: str,
+    market_key: Optional[str] = None,
 ) -> PipelineRun:
     run = PipelineRun(
         stage="stage1_facebook",
@@ -199,6 +204,7 @@ def _create_run(
         category_key=category_key,
         category_id=category_id,
         mode=mode,
+        market_key=market_key,
         status="running",
     )
     session.add(run)
@@ -228,6 +234,7 @@ def _process_records(
     result: PipelineResult,
     category_id: uuid.UUID,
     category_key: str,
+    market_key: Optional[str] = None,
 ) -> None:
     current_state = _load_current_state(session, category_id)
     logger.info(f"[FB Stage 1] {len(current_state)} existing current records in DB for this category")
@@ -241,7 +248,7 @@ def _process_records(
             logger.debug(f"Skipping record with no listing ID: {record.get('url')!r}")
             continue
 
-        params = _build_params(record, db_run.id, category_id, category_key)
+        params = _build_params(record, db_run.id, category_id, category_key, market_key)
         existing = current_state.get(listing_id)
 
         if existing is None:
@@ -304,14 +311,15 @@ def run_from_records(
     category_id: uuid.UUID,
     category_key: str,
     mode: str = "periodic",
+    market_key: Optional[str] = None,
 ) -> PipelineResult:
     """Run Stage 1 from records returned by ApifyRunner (live run)."""
     logger.info(f"[FB Stage 1] Starting — source: {source} mode: {mode} ({len(records)} records)")
 
     with SessionLocal() as session:
-        db_run = _create_run(session, source, category_key, category_id, mode)
+        db_run = _create_run(session, source, category_key, category_id, mode, market_key)
         result = PipelineResult(run_id=db_run.id, status="completed")
-        _process_records(session, db_run, records, result, category_id, category_key)
+        _process_records(session, db_run, records, result, category_id, category_key, market_key)
         _finish_run(session, db_run, result)
 
     logger.info(

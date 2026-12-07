@@ -4,7 +4,7 @@ data "archive_file" "fanout" {
   output_path = "${path.module}/fanout.zip"
 }
 
-# ── DynamoDB: per-config run state (pk = "{config}#facebook_legacy") ──────────
+# ── DynamoDB: per-config run state (pk = "{config}#facebook_legacy#{market}"; the old key without a city is still read for Toronto) ──────────
 resource "aws_dynamodb_table" "pipeline_state" {
   name         = "${var.app_name}-pipeline-state"
   billing_mode = "PAY_PER_REQUEST"
@@ -70,6 +70,7 @@ resource "aws_lambda_function" "fanout" {
     variables = {
       STATE_TABLE_NAME = aws_dynamodb_table.pipeline_state.name
       CATEGORY_CONFIGS = jsonencode(var.category_configs)
+      MARKET_ROLLOUT   = jsonencode(var.market_rollout)
     }
   }
 }

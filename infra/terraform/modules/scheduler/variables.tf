@@ -27,6 +27,11 @@ variable "category_configs" {
   type        = list(string)
 }
 
+variable "market_rollout" {
+  description = "Cities to scrape per config, e.g. { iphone = [\"toronto\", \"vancouver\"], macbook = [\"toronto\"] }. The Lambda launches one ECS task per (config, city)."
+  type        = map(list(string))
+}
+
 variable "lambda_source_dir" {
   type = string
 }

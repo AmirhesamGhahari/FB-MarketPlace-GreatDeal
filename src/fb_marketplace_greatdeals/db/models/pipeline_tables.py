@@ -34,6 +34,9 @@ class PipelineRun(Base):
     category_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), nullable=True)
 
+    # City searched in this run (key from the markets seed); null for older runs and non-city stages
+    market_key: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+
     status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -1,7 +1,7 @@
 """Facebook Marketplace pipeline CLI.
 
 Commands:
-    run-facebook from-apify --config iphone --mode initial
+    run-facebook from-apify --config iphone --mode initial --market vancouver
     run-facebook from-apify --config iphone --mode periodic
     run-facebook from-file --config iphone --file sample_data/data.json
     run-facebook classify
@@ -12,6 +12,7 @@ Commands:
 
 from __future__ import annotations
 
+import csv
 import sys
 import time
 import uuid
@@ -41,6 +42,11 @@ logger.remove()
 logger.add(sys.stderr, format="<level>{level: <8}</level> | {message}", level="INFO")
 
 _CONFIGS_DIR = Path.cwd() / "configs"
+_MARKETS_CSV = Path.cwd() / "transform" / "seeds" / "markets.csv"
+
+# Values the Apify actor accepts (from its input page, 2026-12-07). Anything else would waste a run.
+_ALLOWED_RADIUS_KM = {"1", "2", "5", "10", "20", "40", "65", "100", "250", "500"}
+_ALLOWED_DAYS_LISTED = {"1", "7", "30"}
 
 
 def _run_migrations() -> None:
@@ -61,6 +67,28 @@ def _load_config(config_name: str) -> dict:
         )
     with open(config_path) as fh:
         return yaml.safe_load(fh)
+
+
+def _load_markets() -> dict[str, dict]:
+    """Read transform/seeds/markets.csv (the same file dbt uses): market_key -> row."""
+    with open(_MARKETS_CSV, newline="", encoding="utf-8") as fh:
+        return {row["market_key"]: row for row in csv.DictReader(fh)}
+
+
+def _resolve_market(config: dict, market_key: str) -> dict:
+    """Return the markets.csv row for market_key plus the config's search text ("search_location")."""
+    legacy_cfg = config["sources"]["facebook_legacy"]
+    configured = legacy_cfg.get("markets") or {}
+    if market_key not in configured:
+        raise click.BadParameter(
+            f"market {market_key!r} is not in this config's markets {sorted(configured)}", param_hint="'--market'"
+        )
+    markets = _load_markets()
+    if market_key not in markets:
+        raise click.BadParameter(
+            f"market {market_key!r} is not in {_MARKETS_CSV.name} ({sorted(markets)})", param_hint="'--market'"
+        )
+    return {**markets[market_key], "search_location": configured[market_key]}
 
 
 def _resolve_category(config: dict) -> uuid.UUID:
@@ -87,9 +115,21 @@ def _resolve_category(config: dict) -> uuid.UUID:
     return category_id
 
 
-def _build_run_input(config: dict, mode: str) -> dict:
+def _build_run_input(config: dict, mode: str, market: dict) -> dict:
     legacy_cfg = config["sources"]["facebook_legacy"]
     run_config = legacy_cfg[f"{mode}_run"]
+
+    radius_km = str(legacy_cfg["radius_km"])
+    if radius_km not in _ALLOWED_RADIUS_KM:
+        raise click.UsageError(f"radius_km {radius_km!r} is not accepted by the actor; use one of {sorted(_ALLOWED_RADIUS_KM, key=int)}")
+    if run_config.get("days_listed") and str(run_config["days_listed"]) not in _ALLOWED_DAYS_LISTED:
+        raise click.UsageError(f"days_listed {run_config['days_listed']!r} is not accepted by the actor; use one of {sorted(_ALLOWED_DAYS_LISTED)}")
+    # The dbt filter keeps only listings within the markets.csv radius; searching wider would pay for listings that get dropped.
+    if int(radius_km) > int(float(market["radius_km"])):
+        logger.warning(
+            f"radius_km {radius_km} in the config is larger than the {market['radius_km']} km used by the dbt filter "
+            f"for {market['market_key']}: listings beyond {market['radius_km']} km will be paid for and then excluded"
+        )
 
     searches = []
     for term in legacy_cfg["search_terms"]:
@@ -102,13 +142,10 @@ def _build_run_input(config: dict, mode: str) -> dict:
             entry["filterKeywords"] = run_config["filter_keywords"]
         searches.append(entry)
 
-    cities = run_config["cities"]
-    city = cities[0] if isinstance(cities, list) else cities
-
     run_input: dict = {
         "searchMode": "advanced",
-        "location": city,
-        "radiusKm": str(legacy_cfg["radius_km"]),
+        "location": market["search_location"],
+        "radiusKm": radius_km,
         "searches": searches,
         "useDeduplication": run_config["use_deduplication"],
         "fetchDetailedItems": run_config.get("fetch_detailed_items", False),
@@ -181,12 +218,16 @@ def cli() -> None:
     required=True,
 )
 @click.option(
+    "--market", "market_key", default="toronto", show_default=True,
+    help="City to scrape (a key from transform/seeds/markets.csv that the config lists under markets).",
+)
+@click.option(
     "--stage", "-s",
     type=click.Choice(["scrape", "classify", "all"], case_sensitive=False),
     default="all", show_default=True,
 )
-def from_apify(config_name: str, mode: str, stage: str) -> None:
-    """Fetch listings from Apify for every city in the config and run the pipeline."""
+def from_apify(config_name: str, mode: str, market_key: str, stage: str) -> None:
+    """Fetch listings from Apify for one city of the config and run the pipeline."""
     stage = stage.lower()
     console.print()
     total_start = time.monotonic()
@@ -201,16 +242,17 @@ def from_apify(config_name: str, mode: str, stage: str) -> None:
     category_id = _resolve_category(config)
 
     if stage in ("scrape", "all"):
-        run_input    = _build_run_input(config, mode)
+        market       = _resolve_market(config, market_key)
+        run_input    = _build_run_input(config, mode, market)
         run_cfg      = legacy_cfg[f"{mode}_run"]
         timeout_secs  = run_cfg.get("actor_timeout_secs", 7200)
         memory_mbytes = run_cfg.get("actor_memory_mb", 2048)
         runner        = ApifyRunner(settings.apify_api_token, legacy_cfg["actor_id"])
 
-        logger.info(f"[Apify] Fetching: {run_input['location']!r}")
+        logger.info(f"[Apify] Fetching: {run_input['location']!r} radius {run_input['radiusKm']} km (market {market_key})")
         all_records = runner.run(run_input, timeout_secs=timeout_secs, memory_mbytes=memory_mbytes)
 
-        source_label = f"{config_name}:{mode}"
+        source_label = f"{config_name}:{mode}:{market_key}"
         t0      = time.monotonic()
         result1 = run_stage1_from_records(
             all_records,
@@ -218,6 +260,7 @@ def from_apify(config_name: str, mode: str, stage: str) -> None:
             category_id=category_id,
             category_key=config["category_key"],
             mode=mode,
+            market_key=market_key,
         )
         _print_scrape_result("STAGE 1 — Fetch & Extract", result1, time.monotonic() - t0)
 

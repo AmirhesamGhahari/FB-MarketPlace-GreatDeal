@@ -26,26 +26,40 @@ def lambda_handler(event, context):
         return event
 
     configs: list[str] = json.loads(os.environ["CATEGORY_CONFIGS"])
+    # {"iphone": ["toronto", "vancouver", "calgary"], "macbook": ["toronto"], ...} built by Terraform from the
+    # `markets:` list in each configs/*.yaml
+    rollout: dict[str, list[str]] = json.loads(os.environ["MARKET_ROLLOUT"])
     state_table = os.environ["STATE_TABLE_NAME"]
 
-    # Batch-read current mode for each config
-    keys = [{"pk": {"S": f"{c}#facebook_legacy"}} for c in configs]
-    response = dynamodb.batch_get_item(
-        RequestItems={state_table: {"Keys": keys}}
-    )
-    items = {
-        item["pk"]["S"]: item.get("mode", {}).get("S", "initial")
-        for item in response.get("Responses", {}).get(state_table, [])
-    }
+    # One task per (category, city). State key: "{config}#facebook_legacy#{market}".
+    # Before multi-city the key had no city and meant Toronto: it is still read for Toronto so Toronto does not re-backfill.
+    pairs = [(c, m) for c in configs for m in rollout.get(c, ["toronto"])]
+    lookup_keys = {f"{c}#facebook_legacy#{m}" for c, m in pairs}
+    lookup_keys |= {f"{c}#facebook_legacy" for c, m in pairs if m == "toronto"}
+
+    # Batch-read current mode for each key (batch_get_item allows at most 100 keys per call)
+    modes: dict[str, str] = {}
+    key_list = sorted(lookup_keys)
+    for i in range(0, len(key_list), 100):
+        chunk = [{"pk": {"S": k}} for k in key_list[i:i + 100]]
+        response = dynamodb.batch_get_item(RequestItems={state_table: {"Keys": chunk}})
+        for item in response.get("Responses", {}).get(state_table, []):
+            modes[item["pk"]["S"]] = item.get("mode", {}).get("S", "initial")
 
     run_id = str(uuid.uuid4())
     now = datetime.now(ZoneInfo("America/Toronto")).isoformat()
 
     facebook_legacy_tasks = []
-    for config in configs:
-        state_key = f"{config}#facebook_legacy"
-        mode = items.get(state_key, "initial")
-        command = ["run-facebook", "from-apify", "--config", config, "--mode", mode, "--stage", "all"]
+    for config, market in pairs:
+        state_key = f"{config}#facebook_legacy#{market}"
+        mode = modes.get(state_key)
+        if mode is None and market == "toronto":
+            mode = modes.get(f"{config}#facebook_legacy")  # pre-multi-city key
+        mode = mode or "initial"
+        command = [
+            "run-facebook", "from-apify", "--config", config, "--market", market,
+            "--mode", mode, "--stage", "all",
+        ]
         facebook_legacy_tasks.append({
             "command": command,
             "state_key": state_key,

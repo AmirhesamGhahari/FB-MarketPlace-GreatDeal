@@ -17,7 +17,7 @@ seeds:
         tests: [unique, not_null]
 
   - name: markets
-    description: "The cities (markets) of the site: centre, radius, province, the text sent to Apify, and two switches. scrape_enabled = the scraper collects this city; site_enabled = the website shows it. The list is read by dbt AND by the scraper (the file is in the Docker image), so it exists in one place only."
+    description: "The cities (markets) of the site: centre, filter radius, province, and a switch (site_enabled = the website shows it). The scraper reads this file too (it is in the Docker image) to check a city key exists; which cities each category scrapes, and the Apify search text, live in configs/*.yaml."
     config:
       column_types:
         market_key: text
@@ -26,8 +26,6 @@ seeds:
         center_lat: numeric
         center_lon: numeric
         radius_km: integer
-        search_location: text
-        scrape_enabled: boolean
         site_enabled: boolean
     columns:
       - name: market_key

@@ -7,7 +7,12 @@ sources:
   facebook_legacy:
     enabled: true
     actor_id: "raidr-api/facebook-marketplace-scraper"
-    radius_km: "100"
+    radius_km: "65"
+
+    # Cities to scrape for this category: market key (a row of transform/seeds/markets.csv) -> the text sent to Apify
+    # as the search location. One Apify run per city. Adding a city here + terraform apply starts scraping it.
+    markets:
+      toronto: "Toronto, Ontario"
 
     proxy:
       use_apify_proxy: true
@@ -27,8 +32,6 @@ sources:
       - surface laptop
 
     initial_run:
-      cities:
-        - "Toronto, Ontario"
       use_deduplication: true
       fetch_detailed_items: true
       listings_per_search: 200
@@ -37,8 +40,6 @@ sources:
       actor_memory_mb: 4096
 
     periodic_run:
-      cities:
-        - "Toronto, Ontario"
       use_deduplication: true
       fetch_detailed_items: true
       listings_per_search: 100

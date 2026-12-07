@@ -27,7 +27,7 @@ models:
               values: ['smartphone', 'laptop', 'tablet', 'gaming_console', 'smartwatch', 'earbuds', 'smart_ring', 'case', 'accessory', 'parts', 'box_only', 'buyer_post', 'multiple_items', 'other']
 
   - name: dim_listing_markets
-    description: "One row per listing: its city (market_key) decided from the listing's own coordinates (inside the city's radius AND the listing's province code equals the city's province), with a city-name fallback when coordinates are missing. market_key is null for listings outside every city; exclusion_reason says why (not_canadian_province, outside_radius, no_coordinates_unmapped_city)."
+    description: "One row per listing: its city (market_key) decided from the listing's own coordinates (inside the city's radius AND the listing's province code equals the city's province), or, when coordinates are missing, from its city name and province code in city_market_map. market_key is null for listings outside every city; exclusion_reason says why (not_canadian_province, outside_radius, no_coordinates_unmapped_city)."
     columns:
       - name: fb_listing_id
         tests: [unique, not_null]

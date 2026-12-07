@@ -49,6 +49,8 @@ class FbListingRaw(Base):
     listed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     scraped_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     raw_payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # City whose search returned this version (audit/cost only; a listing's city is decided by its own location)
+    search_market_key: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
 
     # CDC timestamps — valid_to IS NULL means this is the current version
     valid_from: Mapped[datetime] = mapped_column(
