@@ -177,6 +177,10 @@ Stage 1 tracks listing changes over time:
 - **Existing listing, no change** → skip
 - **Existing listing, price/title/location changed** → close old row (`valid_to = now()`), insert new row
 
+## Cities (markets)
+
+Every website number belongs to one city: Toronto, Vancouver or Calgary (`transform/seeds/markets.csv`, 65 km radius each, `site_enabled` switches a city on the site). Which cities a category scrapes is the `markets:` mapping in `configs/<category>.yaml` (then `terraform apply`, which reads it to build the scrape jobs). A listing's city comes from its own coordinates and province (`dim_listing_markets`, incremental). That model does NOT notice rule changes: after editing `markets.csv`, `city_market_map.csv`, the province list in `dbt_project.yml` or the model SQL, drop `transformed.dim_listing_markets` by hand (console Query Editor); the next scheduled run rebuilds it. The API's `market` query parameter is required.
+
 ## Infrastructure
 
 AWS infrastructure is managed with Terraform in `infra/terraform/`. It provisions ECS (container runs), Aurora PostgreSQL, ECR (Docker images), Lambda + Step Functions (scheduling), Secrets Manager, and CloudWatch monitoring.

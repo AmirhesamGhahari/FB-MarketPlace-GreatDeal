@@ -21,8 +21,6 @@ from fb_marketplace_api.settings import get_settings
 # The cities that data endpoints accept (rows of transform/seeds/markets.csv). An unknown value gives a 422 listing these.
 # Adding a city = add its key here (and in the website), then deploy; the data itself comes from the serving tables.
 Market = Literal["toronto", "vancouver", "calgary"]
-# Used while the website still calls without `market`; Step 7 of plan_three_cities.md makes the parameter required.
-DEFAULT_MARKET: Market = "toronto"
 
 MARKETS_SQL = text(
     """

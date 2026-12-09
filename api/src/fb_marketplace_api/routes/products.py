@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query
 
 from fb_marketplace_api.errors import ApiError
-from fb_marketplace_api.repository import DEFAULT_MARKET, WINDOW_DAYS, ListingSort, Market, Repository, Window, get_repository
+from fb_marketplace_api.repository import WINDOW_DAYS, ListingSort, Market, Repository, Window, get_repository
 from fb_marketplace_api.schemas import (
     Envelope,
     ListingRow,
@@ -26,7 +26,7 @@ MAX_PAGE = 30
 def get_product(
     slug: Annotated[str, Path(max_length=100)],
     repo: Annotated[Repository, Depends(get_repository)],
-    market: Market = DEFAULT_MARKET,
+    market: Market,
 ) -> Envelope[ProductSummary]:
     row = repo.get_product_summary(slug, market)
     if row is None:
@@ -39,7 +39,7 @@ def get_product(
 def get_product_series(
     slug: Annotated[str, Path(max_length=100)],
     repo: Annotated[Repository, Depends(get_repository)],
-    market: Market = DEFAULT_MARKET,
+    market: Market,
 ) -> Envelope[ProductSeries]:
     rows = repo.get_product_series(slug, market)
     if not rows:
@@ -52,7 +52,7 @@ def get_product_series(
 def get_product_listings_all(
     slug: Annotated[str, Path(max_length=100)],
     repo: Annotated[Repository, Depends(get_repository)],
-    market: Market = DEFAULT_MARKET,
+    market: Market,
 ) -> Envelope[list[ListingRow]]:
     result = repo.get_product_listings_all(slug, market)
     if result is None:
@@ -67,7 +67,7 @@ def get_product_listings_all(
 def get_product_listings(
     slug: Annotated[str, Path(max_length=100)],
     repo: Annotated[Repository, Depends(get_repository)],
-    market: Market = DEFAULT_MARKET,
+    market: Market,
     window: Window = "15d",
     sort: ListingSort = "price_asc",
     page: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 1,

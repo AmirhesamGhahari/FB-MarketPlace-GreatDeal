@@ -18,7 +18,7 @@ Example values are illustrative.
 | Dates | Timestamps: ISO 8601 in **Toronto time** (`America/Toronto`) with the UTC offset, `-04:00` in summer and `-05:00` in winter (`2026-10-23T10:02:11-04:00`). Calendar dates: `YYYY-MM-DD` (Toronto calendar days; see Section 3). |
 | Missing values | `null`, never an empty string or `0`. The frontend decides how to render it ("Not enough data"). The 25th-percentile cutoff is `null` when the window has fewer than 10 listings. |
 | Slugs | Lowercase with hyphens (`iphone-16-pro-max`). Category keys are lowercase (`iphone`, `macbook`). |
-| Market (city) | Every number belongs to one city. The data endpoints take an optional query parameter `market` (`toronto`, `vancouver`, `calgary`); default `toronto` during the transition (it becomes required later). An unknown value gives `422 invalid_parameter` with the allowed list in `details.allowed`. A city is a "market": the listings inside 65 km of its centre and in Canada. `GET /v1/categories` (the catalog) and `GET /v1/markets` have no `market` parameter. The CDN caches each `?market=` value separately. |
+| Market (city) | Every number belongs to one city. The data endpoints take a REQUIRED query parameter `market` (`toronto`, `vancouver`, `calgary`; required since 2026-12-09, no default). A missing value or an unknown value gives `422 invalid_parameter` (an unknown value also lists the allowed values in `details.allowed`). A city is a "market": the listings inside 65 km of its centre and in Canada. `GET /v1/categories` (the catalog) and `GET /v1/markets` have no `market` parameter. The CDN caches each `?market=` value separately. |
 
 ### 1.1 Envelope
 

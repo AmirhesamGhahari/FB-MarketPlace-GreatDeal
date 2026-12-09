@@ -5,7 +5,7 @@ Status (refreshed 2026-12-07): **IN PROGRESS, site online but hidden.**
 - **Owner-run and possibly still pending:** Aurora and Terraform rollouts (see Section 12 "Not run" items and 13.2 to 13.5); I cannot see AWS or Aurora, so Step 0 of `plan_three_cities.md` asks the owner to confirm them.
 - **In progress now:** making every number follow the city. **The confirmed plan is `plan_three_cities.md`** (Toronto, Vancouver, Calgary; Steps 0 to 7). It supersedes the Phase 10 text in this file. Sold-listing handling (Phase 8) is planned in `plan_city_and_availability.md` and comes after Step 3 of the cities plan.
 - **Not started or open:** Phase 6A owner read-through of the wording, Phase 6B visuals (logo, images), Phase 7 hardening, launch day (the `site_live` switch and Search Console), and the open items in Section 13 (13.1 is fixed by Step 1 of the cities plan).
-Last updated: 2026-12-07
+Last updated: 2026-12-09 (three-city work built, Vancouver and Calgary switched on, `market` required, `dim_toronto_area_cities` removed)
 
 This is the working reference for adding a public website on top of the FB Marketplace Great Deals pipeline. It records what exists today, the architecture we chose, the reasoning, and the build order. Update the checklists and the "Decisions" section as work progresses.
 
@@ -348,7 +348,7 @@ Refinements proposed:
 #### 5.5.3 Category page decisions  **[DECIDED 2026-11-13; built the same day, see build log]**
 - Route `src/pages/[category]/index.astro` (`/iphone/`, `/macbook/`): breadcrumb, heading and intro text (drafted by the assistant, reviewed by the owner), a card per product (`CategoryProductCard` fields), and **3 top deals per product** (`GET /v1/deals/{category}/top`, up to 10 available). No mini charts on the cards for now. A product without data shows an unlinked card (per `api_contract.md` 2.2).
 - New pieces: `ProductCard.astro`, `PriceBadge.astro` (green/red), deal row component, `getTopDeals()` and types in `api.ts`, a price-difference formatter in `format.ts`.
-- **Open data issue (2026-11-13), full write-up in Section 13.1:** the top deals for iPhone 16 Pro Max include listings from US cities (Louisville, Cape Coral, Lafayette) at the cheapest ranks, while the newest 100 listings are almost all Canadian (Toronto area, Ottawa, Quebec). `dim_toronto_area_cities` (cities under 90 km from Toronto) is used **only** by `fct_deal_candidates` (email alerts, `within_90km_toronto`); `benchmark_listings` and the serving models have no location filter, so website averages, cutoffs and deals can include non-Canadian listings. Not changed; owner to decide where/whether to filter (note: the iphone config also searches Vancouver, which the 90 km Toronto list would exclude).
+- **[RESOLVED 2026-12-09 by the three-city work (`dim_listing_markets`: each listing gets a city from its own coordinates/province; non-Canadian listings leave every website number)] Open data issue (2026-11-13), full write-up in Section 13.1:** the top deals for iPhone 16 Pro Max include listings from US cities (Louisville, Cape Coral, Lafayette) at the cheapest ranks, while the newest 100 listings are almost all Canadian (Toronto area, Ottawa, Quebec). `dim_toronto_area_cities` (cities under 90 km from Toronto) is used **only** by `fct_deal_candidates` (email alerts, `within_90km_toronto`); `benchmark_listings` and the serving models have no location filter, so website averages, cutoffs and deals can include non-Canadian listings. Not changed; owner to decide where/whether to filter (note: the iphone config also searches Vancouver, which the 90 km Toronto list would exclude).
 
 #### 5.5.4 Site structure and navigation design  **[DECIDED 2026-11-18 after a long discussion with the owner; supersedes the URL list in 5.5.1 item 1; nothing built yet]**
 
@@ -511,7 +511,7 @@ Why it is worth the work:
 - Scraper config (`configs/*.yaml`): `cities: ["Toronto, Ontario"]` is already a list, but `cli.py` uses **only the first entry** (`cities[0]`), and one radius (`radius_km: "100"`) per config. The Apify input is `location` + `radiusKm`.
 - Step Functions: `infra/lambda/fanout/handler.py` makes **one task per category config**; the initial/periodic mode lives in DynamoDB under the key `{config}#facebook_legacy`. There is no market in the task or in the state key.
 - Raw table `facebook.fb_listings_raw`: has `location_city` and `location_state` (from `payload.location`), no country, no coordinates. The payload does contain `extraListingData.location.latitude/longitude` (when `fetch_detailed_items` is on), so coordinates can be extracted without any extra scraping. A listing is unique on `(category_id, fb_listing_id)`, which stays correct with many markets (a listing exists once, wherever it was found).
-- dbt: `dim_toronto_area_cities` (a hard-coded list with coordinates, only used by `fct_deal_candidates`); `benchmark_listings` and all `serving.*` models have **no location filter**; `fct_products_daily` has grain `(product_model, stat_date)`.
+- (State BEFORE the three-city work; `dim_toronto_area_cities` was removed 2026-12-09.) dbt: `dim_toronto_area_cities` (a hard-coded list with coordinates, only used by `fct_deal_candidates`); `benchmark_listings` and all `serving.*` models have **no location filter**; `fct_products_daily` has grain `(product_model, stat_date)`.
 - API and CloudFront: no market anywhere; CloudFront already includes **all query strings in the cache key**, so a `?market=` parameter caches correctly without infrastructure changes.
 - Time zones: dbt day buckets use Toronto time (11.5). Vancouver and Calgary are 2 to 3 hours behind, so "today" differs by market; this needs a decision (see "Phase 10: open questions for the owner").
 - Frontend: URLs are `/{category}/{slug}/...`; the build calls the API for every page (about 320 pages and several hundred requests at 2 requests per second). Pages times markets would be thousands of requests, so the data path must change (see "Phase 10: website build, selector and text").
@@ -651,7 +651,7 @@ This validates networking, database access, caching, and deployment. Widening to
 ---
 
 ## 7. Security
-- **Aurora stays as it is [DECIDED]:** `publicly_accessible = true`, but its security group only allows port 5432 from the ECS tasks and a short allowlist of laptop/office IPs (see `modules/networking/main.tf`); it is not open to the internet. (An earlier version of this doc called this something to "fix before launch"; that overstated it.) The website API uses the RDS Data API (IAM over HTTPS), so it needs no inbound rule and no VPC placement, and the exposure does not widen. Keep the laptop IP allowlist current. Making Aurora private is possible later but would break direct laptop access (needs a bastion/SSM tunnel).
+- **Aurora stays as it is [DECIDED]:** `publicly_accessible = true`, but its security group only allows port 5432 from the ECS tasks and a short allowlist of laptop/office IPs (see `modules/networking/main.tf`); it is not open to the internet. (An earlier version of this doc called this something to "fix before launch"; that overstated it.) **UPDATE 2026-12-08/09: this changed. Aurora is now private (`publicly_accessible = false`, laptop rule removed) and the API connects directly from inside the VPC with a read-only login (the Data API was dropped, see 4c); use the console Query Editor for manual SQL.** (Old text: the website API uses the RDS Data API and Aurora stays public with a laptop allowlist.)
 - The API connects as a **read-only DB role** limited to the `serving` schema (`web_serving_tables_reader`). Its password is passed to the Lambda as an environment variable (Section 5.3 decision); the existing Secrets Manager secret holds the admin database URL and must not be used by the API. Set the role's password in Phase 4b.
 - Dedicated read-only DB role limited to the `serving` schema; the API never sees `facebook.*`
 - No credentials in the frontend; no direct browser-to-DB access
@@ -862,13 +862,15 @@ The API shows timestamps in Toronto time. dbt had no timezone: `transform/profil
 - **Decision:** dbt sessions use Toronto time. Implemented by setting `PGOPTIONS="-c timezone=America/Toronto"` in the environment `stage3_transform.py` passes to dbt (one entry; no SQL changes, since no model uses a hardcoded timezone). Running dbt by hand requires exporting the same variable, otherwise results differ from the pipeline.
 - **Rollout still to do** (not yet run): (1) compare in a scratch schema; (2) `dbt run --full-refresh --select fct_products_daily` so history uses one rule (it is incremental and only rebuilds recent days); (3) rebuild the serving tables and re-run the serving tests. `fct_deal_candidates` is never full-refreshed (`full_refresh=false`), so existing rows keep their old day logic and only new rows follow the new one; this mostly affects recent alerts around the day boundary.
 
+| 2026-12-09 | Three cities live, Step 7 cleanup | Vancouver and Calgary `site_enabled = true`; macbook and ipad configs scrape the 3 cities; `dim_listing_markets` is incremental (new or changed listings only; drop the table by hand when seeds/rules/SQL change); API `market` parameter required (no default); `dim_toronto_area_cities` removed; SSM parameters replace Secrets Manager; Aurora private; CI cost changes (web build cache-bust, path-filtered image pipeline). |
+
 ---
 
 ## 13. Known issues and deferred fixes (the list to come back to)
 
 When the owner asks "what issues are left", start here. Newest first. Mark an item **FIXED** (with the date and where it is recorded in Section 12) instead of deleting it.
 
-### 13.1 Non-Canadian listings in website statistics and deals  **[OPEN, found 2026-11-13, owner chose to deal with it later]**
+### 13.1 Non-Canadian listings in website statistics and deals  **[FIXED 2026-12-09 by the three-city work: `dim_listing_markets` assigns a city only inside the radius AND the city's province, everything else is left out of all website numbers; found 2026-11-13]**
 
 **Update 2026-11-25:** the proper fix is step 10.1 of the multi-city plan (Phase 10): every listing gets a country and a market from its own coordinates and city, and non-Canadian listings leave the benchmark. Prefer it over an ad-hoc city list.
 

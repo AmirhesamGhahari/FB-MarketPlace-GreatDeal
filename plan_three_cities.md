@@ -5,7 +5,7 @@
 
 # Plan: Toronto, Vancouver and Calgary (every number follows the city)
 
-Status: **PLAN CONFIRMED BY OWNER 2026-12-07, nothing built yet.** Build one step at a time: explain, owner says go, build, verify, log.
+Status (2026-12-09): **Steps 0 to 5 built and deployed, Vancouver and Calgary switched on in `markets.csv` (Step 6), Step 7 code cleanup done (`market` required in the API, `dim_toronto_area_cities` removed). Left: owner checks (`check:site`, Lighthouse) and the one-time table drops listed in the deploy notes.** Originally: PLAN CONFIRMED BY OWNER 2026-12-07. Build one step at a time: explain, owner says go, build, verify, log.
 This replaces the Issue A (cities) part of `plan_city_and_availability.md` and the Phase 10 sketch in `api_front_end.md` (which assumed Canada-wide rollups and `/cities/...` URLs). The sold-listings part (Issue B) of `plan_city_and_availability.md` is untouched and comes after this.
 
 ---
@@ -176,9 +176,10 @@ dbt test --select markets city_market_map dim_listing_markets benchmark_listings
 **Care:** the web pipeline starts on every push that touches `web/**` and fails if the API it needs is not deployed. Keep web changes off `main` until Step 4 is deployed.
 
 ### Step 6: Switch Vancouver and Calgary on (S)
-Set `enabled` for each city in `markets.csv` when it has enough data (about 2 to 3 weeks after the pilot), rebuild, read the pages and numbers, check they look sensible. No code change. Toronto is already on from Step 5.
+**DONE 2026-12-09** (the owner's readiness query showed about 4 weeks of Vancouver and Calgary iPhone history, 18 and 13 models with 10+ listings; both set to `site_enabled = true`). Set `enabled` for each city in `markets.csv` when it has enough data (about 2 to 3 weeks after the pilot), rebuild, read the pages and numbers, check they look sensible. No code change. Toronto is already on from Step 5.
 
 ### Step 7: Tidy and record (S)
+**STATUS 2026-12-09:** done in code: `market` is required in every data endpoint (`DEFAULT_MARKET` removed from `repository.py` and the routes), `dim_toronto_area_cities` model file and schema entry removed (drop the old table by hand: `DROP TABLE IF EXISTS transformed.dim_toronto_area_cities;`), `api_contract.md` and `api_front_end.md` updated. Still the owner's: `npm run check:site` after a web build, Lighthouse on one page per type. Deploy the API before the next web build is not required (the site already sends `?market=` on every call).
 Make the `market` parameter required in the API, remove leftover national code and strings, update `api_front_end.md` (build log, Phase 10 marked done in this form), `api_contract.md`, the README and the memory notes, run `check:site` and Lighthouse. **Going live (the launch switch) is a separate decision of yours** and its checklist stays in `api_front_end.md` Step 6.0.
 
 ## 6. Risks and how each is handled

@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path
 
 from fb_marketplace_api.errors import ApiError
-from fb_marketplace_api.repository import DEFAULT_MARKET, Market, Repository, get_repository
+from fb_marketplace_api.repository import Market, Repository, get_repository
 from fb_marketplace_api.schemas import CategoryProductCard, CategoryProducts, CategorySummary, Envelope
 
 router = APIRouter(prefix="/v1")
@@ -28,7 +28,7 @@ def get_categories(
 def get_category_products(
     category_key: Annotated[str, Path(max_length=100)],
     repo: Annotated[Repository, Depends(get_repository)],
-    market: Market = DEFAULT_MARKET,
+    market: Market,
 ) -> Envelope[CategoryProducts]:
     result = repo.get_category_products(category_key, market)
     if result is None:

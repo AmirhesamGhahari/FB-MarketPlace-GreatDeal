@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Path
 
 from fb_marketplace_api.errors import ApiError
-from fb_marketplace_api.repository import DEFAULT_MARKET, Market, Repository, get_repository
+from fb_marketplace_api.repository import Market, Repository, get_repository
 from fb_marketplace_api.schemas import DealRow, Envelope, ProductDeals
 
 router = APIRouter(prefix="/v1")
@@ -32,7 +32,7 @@ def _group_by_product(rows: list[dict[str, Any]]) -> list[ProductDeals]:
 def get_category_top_deals(
     category_key: Annotated[str, Path(max_length=100)],
     repo: Annotated[Repository, Depends(get_repository)],
-    market: Market = DEFAULT_MARKET,
+    market: Market,
 ) -> Envelope[list[ProductDeals]]:
     result = repo.get_top_deals(category_key, market)
     if result is None:
