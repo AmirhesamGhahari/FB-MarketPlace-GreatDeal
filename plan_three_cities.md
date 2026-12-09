@@ -1,3 +1,8 @@
+> **NOTE (2026-12-08): Aurora is being made private (see `plan_secrets_aurora.md`).** Once that is applied, commands below that run
+> `dbt ...` or `psql ...` from the laptop no longer work. The scheduled transform runs seed + run + test by itself; for one-off
+> full refreshes drop the table in the console Query Editor and let the next run rebuild it (never drop `fct_deal_candidates`),
+> or run the city DB steps BEFORE applying the private-Aurora change.
+
 # Plan: Toronto, Vancouver and Calgary (every number follows the city)
 
 Status: **PLAN CONFIRMED BY OWNER 2026-12-07, nothing built yet.** Build one step at a time: explain, owner says go, build, verify, log.
@@ -155,6 +160,7 @@ dbt test --select markets city_market_map dim_listing_markets benchmark_listings
 **How to see:** `uvicorn` locally or the live API: `/v1/products/iphone-16-pro-max?market=vancouver`.
 
 ### Step 5: Website by city (L)
+**STATUS 2026-12-07: BUILT as code (not deployed).** Pages moved with `git mv` under `web/src/pages/[market]/` (home, categories, the three hubs, `[category]/[slug]` tree, styleguide); new city picker at `/` (`pages/index.astro`: cards from `/v1/markets`, remembers the last city in localStorage and redirects a returning visitor unless opened with `?choose`); `lib/markets.ts` (cities, `marketOf(Astro)`; a city with no model that has enough data gets no pages); `lib/api.ts` and `lib/catalog.ts` take the city first and cache per city; a category with no model that has data in a city does not exist there; header city selector (desktop menu + mobile drawer) and pages outside a city show a "Choose your city" link; `{place}` is the city name in every title/description/H1; "Canada" copy updated on city pages, About and How it works; listing files at `/data/listings/{market}/{category}/{slug}.json`; search is limited to the current city (Pagefind filter `city`, hidden filter panel); `check:site` knows the new paths and fails on a link from one city into another. Tested: build against a local API with 3 cities (67 pages, `check:site` passes, different numbers per city, Calgary shows only its 1 model, picker and redirect and per-city search work in the browser). `robots.txt`, `noindex` and the sitemap switch are unchanged (site stays hidden). Old addresses such as `/iphone/` no longer exist (404 page).
 **What:**
 - Routes: everything moves under `src/pages/[market]/...` (the `[category]` tree, the hubs, categories). The root `/` becomes the **city picker** (cards for enabled cities with a few headline numbers; a returning visitor with a saved city is sent to it). About, Privacy, Terms and the other trust pages stay at the root; city keys can never equal a root page name.
 - One helper builds every link (`marketPath(...)`) replacing about a dozen hand-written link builders (header, breadcrumbs, product tabs, cards, footer, hubs).

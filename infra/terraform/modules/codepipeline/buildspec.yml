@@ -1,15 +1,10 @@
 version: 0.2
 
+# The pipeline only starts for pushes that change files the image is built from (path filter in main.tf), so there is no
+# "did anything relevant change" check here.
 phases:
   pre_build:
     commands:
-      - |
-        CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "ALL")
-        if [ "$CHANGED" != "ALL" ] && ! echo "$CHANGED" | grep -qvE '^infra/'; then
-          echo "Only infra/ files changed — skipping Docker build"
-          exit 0
-        fi
-        echo "App files changed — proceeding with build"
       - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_REPO_URL
       - COMMIT_ID=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c1-8)
 

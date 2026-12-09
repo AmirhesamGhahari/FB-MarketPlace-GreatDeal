@@ -8,16 +8,22 @@ phases:
       nodejs: 22
     commands:
       - node --version
-      - (cd web && npm ci)
+      # npm ci always rebuilds node_modules; only the download cache (~/.npm, see `cache` below) is reused between builds.
+      - (cd web && npm ci --prefer-offline --no-audit --no-fund)
   build:
     commands:
-      # The site build reads the whole API. CloudFront may still hold answers cached up to 6 hours, from before the data
-      # run that started this build, so clear them and WAIT until the clearing is complete.
-      - INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --paths "/api/*" --query "Invalidation.Id" --output text)
-      - aws cloudfront wait invalidation-completed --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --id "$INVALIDATION_ID"
+      # The site build reads the whole API, and CloudFront may still hold answers cached up to 6 hours, from before this
+      # build. Instead of clearing that cache and waiting for it, every API address of this build gets its own `v=` value
+      # (see withCacheBust in web/src/lib/api.ts): the cache key includes the query string, so CloudFront asks the API.
+      - export API_CACHE_BUST="$CODEBUILD_BUILD_ID"
       - |
         if [ "$PUBLIC_SITE_LIVE" = "true" ]; then
           bash infra/deploy_web.sh live
         else
           bash infra/deploy_web.sh
         fi
+
+# Saved to / restored from the S3 location set in modules/deploy/main.tf (aws_codebuild_project.web, `cache` block).
+cache:
+  paths:
+    - '/root/.npm/**/*'

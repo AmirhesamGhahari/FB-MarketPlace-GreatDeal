@@ -167,8 +167,20 @@ async function acquireSlot() {
   lastStart = Date.now();
 }
 
+// Automated builds (infra/terraform/modules/deploy/buildspec_web.yml) set API_CACHE_BUST to a value that is new for every
+// build. It is added to each API address as `v=...`; CloudFront's cache key includes the query string, so the build never
+// gets an answer cached before it started, and no cache clearing (and waiting for it) is needed. Unset (local runs) = no change.
+const CACHE_BUST = typeof window === "undefined" ? process.env.API_CACHE_BUST : undefined;
+
+function withCacheBust(address: string): string {
+  if (!CACHE_BUST) return address;
+  const u = new URL(address);
+  u.searchParams.set("v", CACHE_BUST);
+  return u.toString();
+}
+
 async function get<T>(path: string): Promise<Envelope<T>> {
-  const url = `${API_BASE}${path}`;
+  const url = withCacheBust(`${API_BASE}${path}`);
   for (let attempt = 1; ; attempt++) {
     let pauseMs = 0;
     await acquireSlot();

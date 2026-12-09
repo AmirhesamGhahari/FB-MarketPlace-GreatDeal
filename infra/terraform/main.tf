@@ -38,14 +38,14 @@ module "notifications" {
 }
 
 module "ecs" {
-  source                    = "./modules/ecs"
-  app_name                  = var.app_name
-  region                    = var.region
-  ecr_repository_url        = module.ecr.repository_url
-  db_url_secret_arn         = module.secrets.db_url_secret_arn
-  apify_token_secret_arn    = module.secrets.apify_token_secret_arn
-  gemini_api_key_secret_arn = module.secrets.gemini_api_key_secret_arn
-  deal_alerts_topic_arn     = module.notifications.deal_alerts_topic_arn
+  source                       = "./modules/ecs"
+  app_name                     = var.app_name
+  region                       = var.region
+  ecr_repository_url           = module.ecr.repository_url
+  db_url_parameter_arn         = module.secrets.db_url_parameter_arn
+  apify_token_parameter_arn    = module.secrets.apify_token_parameter_arn
+  gemini_api_key_parameter_arn = module.secrets.gemini_api_key_parameter_arn
+  deal_alerts_topic_arn        = module.notifications.deal_alerts_topic_arn
 }
 
 # Cities to scrape per category = the keys of the `markets:` mapping inside each configs/<name>.yaml (the YAML files are the single

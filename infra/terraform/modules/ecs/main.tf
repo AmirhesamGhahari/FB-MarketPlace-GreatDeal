@@ -7,7 +7,7 @@ resource "aws_ecs_cluster" "main" {
   name = var.app_name
 }
 
-# Execution role — used by the ECS agent to pull images and inject secrets
+# Execution role — used by the ECS agent to pull images and inject the SSM parameters as environment variables
 resource "aws_iam_role" "execution" {
   name = "${var.app_name}-ecs-execution"
 
@@ -27,18 +27,18 @@ resource "aws_iam_role_policy_attachment" "execution_base" {
 }
 
 resource "aws_iam_role_policy" "execution_secrets" {
-  name = "secrets-read"
+  name = "parameters-read"
   role = aws_iam_role.execution.id
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect = "Allow"
-      Action = ["secretsmanager:GetSecretValue"]
+      Action = ["ssm:GetParameters"]
       Resource = [
-        var.db_url_secret_arn,
-        var.apify_token_secret_arn,
-        var.gemini_api_key_secret_arn,
+        var.db_url_parameter_arn,
+        var.apify_token_parameter_arn,
+        var.gemini_api_key_parameter_arn,
       ]
     }]
   })
@@ -98,15 +98,15 @@ resource "aws_ecs_task_definition" "pipeline" {
     secrets = [
       {
         name      = "DATABASE_URL"
-        valueFrom = var.db_url_secret_arn
+        valueFrom = var.db_url_parameter_arn
       },
       {
         name      = "APIFY_API_TOKEN"
-        valueFrom = var.apify_token_secret_arn
+        valueFrom = var.apify_token_parameter_arn
       },
       {
         name      = "GEMINI_API_KEY"
-        valueFrom = var.gemini_api_key_secret_arn
+        valueFrom = var.gemini_api_key_parameter_arn
       }
     ]
 

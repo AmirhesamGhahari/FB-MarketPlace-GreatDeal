@@ -1045,14 +1045,24 @@ Or use the AWS console: **CloudWatch** → **Log groups** → `/ecs/fb-marketpla
 
 ### Connect to Aurora for debugging
 
-Aurora is in a private subnet and not reachable from the internet directly. To connect from your laptop, use an ECS task as a bastion, or temporarily use the AWS console's Query Editor:
+Aurora is private (`publicly_accessible = false`, no laptop rule in its security group): only the ECS tasks and the API Lambda
+can reach it, from inside the VPC. A laptop cannot connect directly, so `psql`, DataGrip and a local `dbt` do not work against it.
+The scheduled run does everything the pipeline needs (`dbt seed`, `dbt run`, `dbt test`).
 
-1. **AWS console** → **RDS** → **Query Editor**
-2. Select your cluster (`fb-marketplace-greatdeals-aurora`)
-3. Enter your DB credentials from `terraform.tfvars`
-4. Run SQL directly
+For manual SQL use the console's Query Editor, which goes through the RDS Data API (switched on in `modules/aurora/main.tf`)
+over HTTPS, so it works with a private database:
 
-Alternatively, use an SSM Session Manager tunnel (more complex but scriptable — worth setting up for regular use).
+1. **AWS console** -> **RDS** -> **Query Editor**, choose the cluster `<app_name>-aurora`.
+2. Connect with the master login (`terraform.tfvars`). The console offers to store it as a Secrets Manager secret: that is a new
+   secret ($0.40 a month); delete it when you no longer need the editor.
+3. Run the SQL. If Aurora is paused, the first query takes 10 to 15 seconds.
+
+To force a table to be rebuilt from scratch without `dbt --full-refresh`: drop the table here (for a seed or a model), and the next
+scheduled run recreates it in full (a missing incremental table is built completely). Never drop `fct_deal_candidates` (it holds
+the alert history; a rebuild would resend old alerts).
+
+To make Aurora public again (laptop access): set `publicly_accessible = true` in `modules/aurora/main.tf`, add an ingress rule for
+your IP to the Aurora security group in `modules/networking/main.tf`, and apply.
 
 ### Rotate secrets
 
@@ -1060,8 +1070,8 @@ If you need to change the DB password or Apify token:
 
 1. Update the value in `terraform.tfvars`
 2. Run `terraform apply`
-3. Terraform updates the Secrets Manager secret version
-4. The next ECS task launch will automatically pick up the new secret (no restart needed)
+3. Terraform updates the SSM parameter (SecureString under `/<app_name>/...`)
+4. The next ECS task launch will automatically pick up the new value (no restart needed)
 
 ### Scale Aurora up
 

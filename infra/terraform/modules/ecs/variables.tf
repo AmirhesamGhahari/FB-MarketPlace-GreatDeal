@@ -10,15 +10,15 @@ variable "ecr_repository_url" {
   type = string
 }
 
-variable "db_url_secret_arn" {
+variable "db_url_parameter_arn" {
   type = string
 }
 
-variable "apify_token_secret_arn" {
+variable "apify_token_parameter_arn" {
   type = string
 }
 
-variable "gemini_api_key_secret_arn" {
+variable "gemini_api_key_parameter_arn" {
   type = string
 }
 

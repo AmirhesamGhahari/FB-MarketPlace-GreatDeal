@@ -29,5 +29,9 @@ resource "aws_rds_cluster_instance" "main" {
   instance_class      = "db.serverless"
   engine              = aws_rds_cluster.main.engine
   engine_version      = aws_rds_cluster.main.engine_version
-  publicly_accessible = true
+  # Private: no public address (it would cost $0.005 an hour). Only the ECS tasks and the API Lambda reach the database,
+  # from inside the VPC. For manual SQL use the console Query Editor (see infra/terraform/README.md).
+  publicly_accessible = false
+  # apply the change now instead of at the next maintenance window
+  apply_immediately = true
 }

@@ -205,7 +205,7 @@ resource "aws_iam_role_policy" "web_build" {
       },
       {
         Effect   = "Allow"
-        Action   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
+        Action   = ["cloudfront:CreateInvalidation"]
         Resource = local.distribution_arn
       }
     ]
@@ -246,6 +246,13 @@ resource "aws_codebuild_project" "web" {
   source {
     type      = "CODEPIPELINE"
     buildspec = file("${path.module}/buildspec_web.yml")
+  }
+
+  # npm's download cache (see `cache` in buildspec_web.yml) lives in the pipeline artifact bucket, under cache/web/. The
+  # build role can already read and write that bucket. To reset the cache, delete that folder in the bucket.
+  cache {
+    type     = "S3"
+    location = "${var.artifact_bucket_name}/cache/web"
   }
 
   logs_config {

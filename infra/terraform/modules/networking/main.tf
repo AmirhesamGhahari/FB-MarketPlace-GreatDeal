@@ -80,9 +80,10 @@ resource "aws_security_group" "api_lambda" {
   tags = { Name = "${var.app_name}-api-lambda-sg" }
 }
 
-# Security group for Aurora — accepts connections from ECS tasks, the API Lambda and a laptop allowlist
+# Security group for Aurora — accepts connections from ECS tasks and the API Lambda only (the database is not public)
 resource "aws_security_group" "aurora" {
   name        = "${var.app_name}-aurora"
+  # (do not edit this description: a changed description makes Terraform replace the security group)
   description = "Aurora PostgreSQL access from ECS tasks only"
   vpc_id      = aws_vpc.main.id
 
@@ -100,14 +101,6 @@ resource "aws_security_group" "aurora" {
     protocol        = "tcp"
     security_groups = [aws_security_group.api_lambda.id]
     description     = "PostgreSQL from the website API Lambda"
-  }
-
-  ingress {
-    from_port       = 5432
-    to_port         = 5432
-    protocol        = "tcp"
-    cidr_blocks      = ["209.171.14.63/32", "173.33.70.59/32", "136.226.76.209/32", "209.171.14.50/32", "136.226.130.119/32", "209.171.14.62/32"]
-    description     = "PostgreSQL from my laptop"
   }
 
   egress {

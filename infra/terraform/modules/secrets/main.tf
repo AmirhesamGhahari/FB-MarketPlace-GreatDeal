@@ -1,11 +1,10 @@
-resource "aws_secretsmanager_secret" "db_url" {
-  name                    = "${var.app_name}/database-url"
-  recovery_window_in_days = 0
-}
-
-resource "aws_secretsmanager_secret_version" "db_url" {
-  secret_id = aws_secretsmanager_secret.db_url.id
-  secret_string = join("", [
+# The three secrets the ECS tasks need, stored as SSM Parameter Store SecureString parameters (standard tier: free, unlike
+# Secrets Manager at $0.40 per secret per month). ECS reads them when a task starts and hands them to the container as
+# environment variables (see `secrets` in modules/ecs/main.tf). They are encrypted with the AWS-managed key alias/aws/ssm.
+resource "aws_ssm_parameter" "db_url" {
+  name = "/${var.app_name}/database-url"
+  type = "SecureString"
+  value = join("", [
     "postgresql://",
     var.db_master_username, ":", var.db_master_password,
     "@", var.aurora_endpoint, ":", tostring(var.aurora_port),
@@ -13,22 +12,14 @@ resource "aws_secretsmanager_secret_version" "db_url" {
   ])
 }
 
-resource "aws_secretsmanager_secret" "gemini_api_key" {
-  name                    = "${var.app_name}/gemini-api-key"
-  recovery_window_in_days = 0
+resource "aws_ssm_parameter" "gemini_api_key" {
+  name  = "/${var.app_name}/gemini-api-key"
+  type  = "SecureString"
+  value = var.gemini_api_key
 }
 
-resource "aws_secretsmanager_secret_version" "gemini_api_key" {
-  secret_id     = aws_secretsmanager_secret.gemini_api_key.id
-  secret_string = var.gemini_api_key
-}
-
-resource "aws_secretsmanager_secret" "apify_api_token" {
-  name                    = "${var.app_name}/apify-api-token"
-  recovery_window_in_days = 0
-}
-
-resource "aws_secretsmanager_secret_version" "apify_api_token" {
-  secret_id     = aws_secretsmanager_secret.apify_api_token.id
-  secret_string = var.apify_api_token
+resource "aws_ssm_parameter" "apify_api_token" {
+  name  = "/${var.app_name}/apify-api-token"
+  type  = "SecureString"
+  value = var.apify_api_token
 }
