@@ -1,4 +1,4 @@
 market_key,display_name,province,center_lat,center_lon,radius_km,site_enabled
 toronto,Toronto,ON,43.6532,-79.3832,65,true
-vancouver,Vancouver,BC,49.2827,-123.1207,65,false
-calgary,Calgary,AB,51.0447,-114.0719,65,false
+vancouver,Vancouver,BC,49.2827,-123.1207,65,true
+calgary,Calgary,AB,51.0447,-114.0719,65,true
