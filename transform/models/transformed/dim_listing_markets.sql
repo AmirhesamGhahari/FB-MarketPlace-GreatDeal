@@ -7,20 +7,42 @@
 --      (the report in analytical_sql_queries/step1_market_report.sql shows which towns to add).
 -- The city is decided from the listing's OWN location, never from the search that found it. Everything else has
 -- market_key = null and an exclusion_reason, and is left out of every website number.
-with listings as (
+-- Incremental: only listings that are new, or whose current version / classification changed since they were stored, are
+-- evaluated again (unchanged ones keep their row, and their big raw_payload is not even read). It does NOT notice a change of
+-- the RULES: if you edit seeds/markets.csv (radius, province, centre), add towns to seeds/city_market_map.csv, change the
+-- province-code list in dbt_project.yml or change this SQL, drop transformed.dim_listing_markets by hand; the next scheduled
+-- dbt run rebuilds it in full.
+with changed as (
+    select c.*
+    from {{ ref('dim_classified_listings') }} as c
+    {% if is_incremental() %}
+    where not exists (
+        select 1
+        from {{ this }} as t
+        where t.fb_listing_id = c.fb_listing_id
+            and t.raw_listing_id = c.raw_listing_id
+            and t.classified_at is not distinct from c.classified_at
+    )
+    {% endif %}
+),
+listings as (
     select
         l.fb_listing_id,
+        l.raw_listing_id,
+        l.classified_at,
         l.location_city,
         l.location_state,
         lower(trim(l.location_city)) as city_key,
         nullif(r.raw_payload #>> '{extraListingData,location,latitude}', '') as lat_text,
         nullif(r.raw_payload #>> '{extraListingData,location,longitude}', '') as lon_text
-    from {{ ref('dim_classified_listings') }} as l
+    from changed as l
     inner join {{ source('facebook', 'fb_listings_raw') }} as r on r.id = l.raw_listing_id
 ),
 located as (
     select
         fb_listing_id,
+        raw_listing_id,
+        classified_at,
         location_city,
         location_state,
         city_key,
@@ -55,6 +77,8 @@ nearest as (
 )
 select
     l.fb_listing_id,
+    l.raw_listing_id,
+    l.classified_at,
     l.location_city,
     l.location_state,
     l.latitude,
@@ -82,7 +106,10 @@ left join {{ ref('city_market_map') }} as cm
 
 {{
     config(
-        materialized='table',
+        materialized='incremental',
+        unique_key='fb_listing_id',
+        incremental_strategy='delete+insert',
+        on_schema_change='append_new_columns',
         indexes=[
             {'columns': ['fb_listing_id'], 'unique': True},
             {'columns': ['market_key']},
