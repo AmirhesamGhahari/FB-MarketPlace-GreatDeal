@@ -13,6 +13,8 @@ sources:
     # as the search location. One Apify run per city. Adding a city here + terraform apply starts scraping it.
     markets:
       toronto: "Toronto, Ontario"
+      vancouver: "Vancouver, British Columbia"
+      calgary: "Calgary, Alberta"
 
     proxy:
       use_apify_proxy: true

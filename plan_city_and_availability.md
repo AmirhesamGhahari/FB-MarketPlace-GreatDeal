@@ -3,6 +3,8 @@
 Status: **ANALYSIS AND OPTIONS, nothing built.** Written 2026-11-30 after re-reading `api_front_end.md`, `api_contract.md`, the scraper, the raw table, the dbt models, the fan-out Lambda, and the sample payloads.
 This file extends Phase 8 (availability, Sec. 11.1/11.3) and Phase 10 (multi-city) of `api_front_end.md`. It does not replace them: where they already hold a decision, this file points to it and adds what was missing (costs, the shared data model, the order of work, what to measure first).
 
+**Update 2026-12-09:** the sold-listings half (Sec. 3 and Sec. 9) is REPLACED by `plan_sold_listings.md` (re-check by URL with a status actor, append-only checks table, statistics left unchanged). Read that file instead.
+
 **Update 2026-12-07:** the cities half (Issue A) is superseded by `plan_three_cities.md` (Toronto, Vancouver, Calgary; 70 km; city in the URL path; no Canada-wide rollup). The sold-listings half (Issue B) and the dedup addendum (Sec. 9) still stand.
 
 Legend: **[REC]** = my recommendation. **[OWNER]** = a decision only you can make. Money figures are **estimates built from public price lists and the row counts we have**; Step 2 replaces them with measured numbers.
