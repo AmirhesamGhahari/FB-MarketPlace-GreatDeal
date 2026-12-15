@@ -12,6 +12,7 @@
 #    If a number is missing for a page (not enough data), that option is skipped and the next one is used.
 #
 # PLACEHOLDERS
+#  root page (/): {places} the city names, e.g. Toronto, Vancouver and Calgary
 #  everywhere:    {site} site name   {place} where the numbers are from (the city of the page, for example Toronto; "Canada" only on pages that belong to no city)   {updated} date of the last data refresh
 #  category:      {category} e.g. iPhone   {n_models}   {listings30} listings in 30 days (all its models)
 #                 {avg_low} {avg_high} lowest and highest model 30-day average in the category
@@ -33,13 +34,15 @@ global:
   max_description_length: 160
 
 pages:
-  city_picker:                      # / (choose a city; each city has its own pages under /{city}/)
-    title:
-      - "Used Tech Prices and Deals by City | {site}"
-      - "Used Tech Prices and Deals by City"
+  root:                             # / (the Canada landing page: what the site is, the cities side by side, links into every city)
+    title:                          # also: {places} = the city names ("Toronto, Vancouver and Calgary"; "Canada" when there are more than 4 cities)
+      - "Used Tech Prices and Deals in {places} | {site}"
+      - "Used Tech Prices and Deals in {places}"
+      - "Used Tech Prices in {places}"
     description:
-      - "Choose your city to see what used tech is really worth near you: real asking prices, trends and the cheapest current deals from Facebook Marketplace."
-    h1: "Choose your city"
+      - "See what used iPhones, MacBooks, iPads and more really cost in {places}. Real Facebook Marketplace asking prices, price trends and the cheapest deals."
+      - "See what used tech really costs in {places}: real asking prices, trends and the cheapest current deals from Facebook Marketplace."
+    h1: "Know what used tech is really worth in {places}, and find the cheapest deals"
 
   home:                             # /{city}/ (for example /toronto/)
     title:
